@@ -397,7 +397,7 @@ struct MapView: View {
             }
         }
         // Move MapLibre's attribution control out from under the new bottom-right layers button
-        // (which the ODbL/Thunderforest ToS-required attribution must stay visible/tappable
+        // (which the ODbL/OpenFreeMap-required attribution must stay visible/tappable
         // under). Only needed here — Apple's own `Map` has no competing attribution control.
         // No `CompassView()` here (unlike this file's history) — it's pinned to the map's
         // top-trailing corner, which sits directly under `searchBar`'s opaque background in this

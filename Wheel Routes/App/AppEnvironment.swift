@@ -14,17 +14,6 @@ extension EnvironmentValues {
     }
 }
 
-private struct ThunderforestAPIKeyKey: EnvironmentKey {
-    static let defaultValue: String = (try? APIKey.loadThunderforestKey()) ?? ""
-}
-
-extension EnvironmentValues {
-    var thunderforestAPIKey: String {
-        get { self[ThunderforestAPIKeyKey.self] }
-        set { self[ThunderforestAPIKeyKey.self] = newValue }
-    }
-}
-
 private struct LocationServiceKey: EnvironmentKey {
     static let defaultValue: any LocationServiceProtocol = LocationService()
 }
