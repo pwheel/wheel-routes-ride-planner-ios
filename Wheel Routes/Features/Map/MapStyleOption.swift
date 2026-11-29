@@ -29,19 +29,9 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
     var isApple: Bool { group == .apple }
 
     /// The style turn-by-turn navigation renders with. Ferrostar's UI only runs on MapLibre, so
-    /// OSM styles navigate as themselves and Apple styles fall back to CyclOSM, which needs no
-    /// Thunderforest key. The persisted `mapStyle` choice is never changed.
+    /// OSM styles navigate as themselves and Apple styles fall back to CyclOSM. The persisted
+    /// `mapStyle` choice is never changed.
     var navigationStyle: MapStyleOption { isApple ? .cyclOSM : self }
-
-    /// `true` for the 2 OSM styles whose tiles are served by Thunderforest and therefore need a
-    /// real API key to load (`.osmStandard`, `.cycleMap`); `false` for CyclOSM (no key needed)
-    /// and all Apple styles.
-    var requiresThunderforestKey: Bool {
-        switch self {
-        case .osmStandard, .cycleMap: return true
-        case .appleStandard, .appleHybrid, .appleSatellite, .cyclOSM: return false
-        }
-    }
 
     var displayName: String {
         switch self {
@@ -64,31 +54,32 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Tile URL templates in rotation order for the 3 OSM-provider cases; `nil` for Apple cases.
-    /// Thunderforest-backed templates contain a `<key>` placeholder substituted in `mapLibreStyleDocument`.
-    private var tileURLTemplates: [String]? {
+    /// OpenFreeMap's hosted Liberty vector style, used unchanged for "OSM Standard".
+    static let openFreeMapLibertyURL = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
+
+    /// The bundled `<name>.json` vector style for "Cycle Map": Liberty plus `wr-*` cycling layers,
+    /// built by `scripts/build_cycle_style.py`.
+    static let cycleStyleResourceName = "WheelRoutesCycle"
+
+    /// Where MapLibre gets this style from; `nil` for the 3 Apple cases. Vector styles take their
+    /// attribution from OpenFreeMap's TileJSON, so only the generated CyclOSM raster style sets one.
+    var mapLibreStyleSource: MapLibreStyleSource? {
         switch self {
         case .osmStandard:
-            return ["https://tile.thunderforest.com/atlas/{z}/{x}/{y}.png?apikey=<key>"]
+            return .remote(Self.openFreeMapLibertyURL)
         case .cycleMap:
-            return ["https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=<key>"]
+            return .bundled(resourceName: Self.cycleStyleResourceName)
         case .cyclOSM:
-            return [
-                "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
-                "https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
-                "https://c.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
-            ]
-        case .appleStandard, .appleHybrid, .appleSatellite:
-            return nil
-        }
-    }
-
-    private var attribution: String? {
-        switch self {
-        case .osmStandard, .cycleMap:
-            return "© OpenStreetMap contributors, Maps © Thunderforest"
-        case .cyclOSM:
-            return "© OpenStreetMap contributors, Tiles courtesy of OpenStreetMap France (CyclOSM)"
+            let source = MapLibreStyleDocument.Source(
+                tiles: [
+                    "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+                    "https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+                    "https://c.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+                ],
+                attribution: "© OpenStreetMap contributors, Tiles courtesy of OpenStreetMap France (CyclOSM)"
+            )
+            let layer = MapLibreStyleDocument.Layer(id: "raster-tiles", source: "raster-tiles")
+            return .generated(MapLibreStyleDocument(name: displayName, sources: ["raster-tiles": source], layers: [layer]))
         case .appleStandard, .appleHybrid, .appleSatellite:
             return nil
         }
@@ -118,15 +109,33 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Builds the minimal MapLibre raster-style document for this OSM style, substituting
-    /// `<key>` in its tile URL templates with `thunderforestKey` (a no-op for templates without
-    /// the placeholder, e.g. CyclOSM). Returns `nil` for Apple cases.
-    func mapLibreStyleDocument(thunderforestKey: String) -> MapLibreStyleDocument? {
-        guard let templates = tileURLTemplates, let attribution else { return nil }
-        let tiles = templates.map { $0.replacingOccurrences(of: "<key>", with: thunderforestKey) }
-        let source = MapLibreStyleDocument.Source(tiles: tiles, attribution: attribution)
-        let layer = MapLibreStyleDocument.Layer(id: "raster-tiles", source: "raster-tiles")
-        return MapLibreStyleDocument(name: displayName, sources: ["raster-tiles": source], layers: [layer])
+}
+
+/// Where a MapLibre style comes from: a hosted style URL, a style JSON bundled in the app, or a
+/// small style document generated in code (written to a temp file, since MapLibre loads by URL).
+enum MapLibreStyleSource: Equatable {
+    case remote(URL)
+    case bundled(resourceName: String)
+    case generated(MapLibreStyleDocument)
+
+    enum Error: Swift.Error, Equatable {
+        case missingBundledStyle(String)
+    }
+
+    /// The URL to hand MapLibre: `.remote` as-is, `.bundled` as its `<resourceName>.json` file
+    /// URL in `bundle`, `.generated` written to `<tmp>/<temporaryFileName>.json`.
+    func resolveURL(in bundle: Bundle = .main, temporaryFileName: String) throws -> URL {
+        switch self {
+        case .remote(let url):
+            return url
+        case .bundled(let resourceName):
+            guard let url = bundle.url(forResource: resourceName, withExtension: "json") else {
+                throw Error.missingBundledStyle(resourceName)
+            }
+            return url
+        case .generated(let document):
+            return try document.writeToTemporaryFile(named: temporaryFileName)
+        }
     }
 }
 
