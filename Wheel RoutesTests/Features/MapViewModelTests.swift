@@ -507,4 +507,14 @@ final class MapViewModelTests {
         await vm.planRoute(from: c, to: c)
         #expect(vm.scrubDistance == nil)
     }
+
+    @Test func dragDuringPlanRouteDoesNotCarryOntoNewRoute() async {
+        // The old route's chart stays on screen while the new one loads, so it can still be dragged.
+        client.journeyToReturn = elevatedJourney()
+        vm.loadJourney(elevatedJourney())
+        client.onPlanJourney = { [vm] in vm.scrubDistance = 50 }
+        let c = CLLocationCoordinate2D(latitude: 52.2, longitude: 0.11)
+        await vm.planRoute(from: c, to: c)
+        #expect(vm.scrubDistance == nil)
+    }
 }

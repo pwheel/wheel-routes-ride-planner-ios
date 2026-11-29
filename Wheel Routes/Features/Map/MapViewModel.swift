@@ -136,6 +136,8 @@ final class MapViewModel {
         async let balanced = fetchOption(.balanced, from: from, to: to)
         async let fastest = fetchOption(.fastest, from: from, to: to)
         routeOptions = [await quietest, await balanced, await fastest]
+        // Cleared again here: the old route's chart stays draggable while the fetch is in flight.
+        scrubDistance = nil
         if routeOptions.first(where: { $0.plan == selectedPlan })?.journey == nil,
            let fallback = routeOptions.first(where: { $0.journey != nil }) {
             selectedPlan = fallback.plan
