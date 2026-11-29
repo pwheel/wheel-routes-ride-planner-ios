@@ -274,7 +274,7 @@ struct MapView: View {
                 VStack(spacing: 0) {
                     startNavigationButton
                     if !isSearchFieldFocused {
-                        RouteSummaryView(journey: journey, tint: color(for: journey.plan))
+                        RouteSummaryView(journey: journey, tint: color(for: journey.plan), scrubDistance: $vm.scrubDistance)
                             // Not cleared on disappear: a tab switch fires `onDisappear` too, and a
                             // card that returns at the same height doesn't report it again.
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { summaryCardHeight = $0 }

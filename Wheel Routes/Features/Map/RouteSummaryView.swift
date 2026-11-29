@@ -7,6 +7,8 @@ import SwiftUI
 struct RouteSummaryView: View {
     let journey: Journey
     let tint: Color
+    /// Elevation scrubber position in metres along the route (GitHub #33); `nil` = no line.
+    @Binding var scrubDistance: Double?
 
     @AppStorage("useMetric") private var useMetric = true
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -25,6 +27,29 @@ struct RouteSummaryView: View {
     static func distanceDomain(for samples: [ElevationSample]) -> ClosedRange<Double> {
         guard let last = samples.last?.distanceMetres else { return 0...1 }
         return 0...max(last, 1)
+    }
+
+    /// Scrubber label, e.g. `"3.2 km · 87 m"`.
+    static func scrubReadout(for position: RoutePosition, metric: Bool) -> String {
+        let distance = Journey.formattedDistance(metres: position.distanceMetres, metric: metric)
+        let height = Journey.formattedHeight(metres: Int(position.elevationMetres.rounded()), metric: metric)
+        return "\(distance) · \(height)"
+    }
+
+    /// VoiceOver value for the scrubber, units in words, e.g. `"3.2 kilometres, 87 metres"`.
+    static func scrubAccessibilityValue(for position: RoutePosition, metric: Bool) -> String {
+        let metres = position.elevationMetres.rounded()
+        if metric {
+            return String(format: "%.1f kilometres, %d metres", position.distanceMetres / 1000, Int(metres))
+        }
+        return String(format: "%.1f miles, %d feet", position.distanceMetres / 1609.344, Int((metres * 3.28084).rounded()))
+    }
+
+    /// VoiceOver adjustable step: 5% of the route, clamped to `0...total`. With no line yet, places it at the start.
+    static func adjustedScrubDistance(_ current: Double?, increment: Bool, total: Double) -> Double {
+        guard let current else { return 0 }
+        let step = total * 0.05
+        return min(max(current + (increment ? step : -step), 0), total)
     }
 
     var body: some View {
@@ -80,9 +105,11 @@ struct RouteSummaryView: View {
 
     private func profileChart(_ profile: [ElevationSample]) -> some View {
         let domain = Self.elevationDomain(for: profile)
+        let distanceDomain = Self.distanceDomain(for: profile)
         let area = profile.map {
             AreaSample(distanceMetres: $0.distanceMetres, base: domain.lowerBound, elevationMetres: $0.elevationMetres)
         }
+        let scrub = scrubDistance.flatMap { journey.position(atDistance: $0) }
         return Chart {
             AreaPlot(
                 area,
@@ -97,8 +124,24 @@ struct RouteSummaryView: View {
                 y: .value("Elevation", \.elevationMetres)
             )
             .foregroundStyle(tint)
+            if let scrub {
+                RuleMark(x: .value("Scrub", scrub.distanceMetres))
+                    .foregroundStyle(.primary)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    // Drawn inside the plot so the card's height never changes when the line appears.
+                    .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Text(Self.scrubReadout(for: scrub, metric: useMetric))
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                PointMark(x: .value("Scrub", scrub.distanceMetres), y: .value("Elevation", scrub.elevationMetres))
+                    .foregroundStyle(tint)
+                    .symbolSize(40)
+            }
         }
-        .chartXScale(domain: Self.distanceDomain(for: profile))
+        .chartXScale(domain: distanceDomain)
         .chartYScale(domain: domain)
         .chartXAxis(.hidden)
         .chartYAxis {
@@ -111,7 +154,32 @@ struct RouteSummaryView: View {
                 }
             }
         }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard let plotFrame = proxy.plotFrame else { return }
+                                let x = value.location.x - geometry[plotFrame].origin.x
+                                guard let distance = proxy.value(atX: x, as: Double.self) else { return }
+                                scrubDistance = min(max(distance, distanceDomain.lowerBound), distanceDomain.upperBound)
+                            }
+                        // No `onEnded`: the line stays where the finger lifts; a map tap dismisses it.
+                    )
+            }
+        }
         .frame(height: 60)
-        .accessibilityHidden(true)
+        .sensoryFeedback(.selection, trigger: scrubDistance != nil) { old, new in !old && new }
+        .accessibilityElement()
+        .accessibilityLabel("Elevation profile")
+        .accessibilityValue(scrub.map { Self.scrubAccessibilityValue(for: $0, metric: useMetric) } ?? "No point selected")
+        .accessibilityAdjustableAction { direction in
+            scrubDistance = Self.adjustedScrubDistance(
+                scrubDistance, increment: direction == .increment, total: distanceDomain.upperBound
+            )
+        }
     }
 }

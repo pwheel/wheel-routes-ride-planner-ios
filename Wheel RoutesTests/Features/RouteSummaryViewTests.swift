@@ -32,4 +32,31 @@ struct RouteSummaryViewTests {
     @Test func emptySamplesGiveDefaultDistanceDomain() {
         #expect(RouteSummaryView.distanceDomain(for: []) == 0...1)
     }
+
+    // MARK: - Scrubber (GitHub #33)
+
+    private func position(distance: Double, elevation: Double) -> RoutePosition {
+        RoutePosition(distanceMetres: distance, elevationMetres: elevation, coordinate: Coordinate(longitude: 0, latitude: 0))
+    }
+
+    @Test func scrubReadoutMetric() {
+        #expect(RouteSummaryView.scrubReadout(for: position(distance: 3210, elevation: 86.6), metric: true) == "3.2 km · 87 m")
+    }
+
+    @Test func scrubReadoutImperial() {
+        #expect(RouteSummaryView.scrubReadout(for: position(distance: 3218.7, elevation: 86.9), metric: false) == "2.0 mi · 285 ft")
+    }
+
+    @Test func scrubAccessibilityValueInWords() {
+        #expect(RouteSummaryView.scrubAccessibilityValue(for: position(distance: 3210, elevation: 86.6), metric: true) == "3.2 kilometres, 87 metres")
+        #expect(RouteSummaryView.scrubAccessibilityValue(for: position(distance: 3218.7, elevation: 86.9), metric: false) == "2.0 miles, 285 feet")
+    }
+
+    @Test func adjustStepsFivePercentAndClamps() {
+        #expect(RouteSummaryView.adjustedScrubDistance(nil, increment: true, total: 1000) == 0)
+        #expect(RouteSummaryView.adjustedScrubDistance(nil, increment: false, total: 1000) == 0)
+        #expect(RouteSummaryView.adjustedScrubDistance(100, increment: true, total: 1000) == 150)
+        #expect(RouteSummaryView.adjustedScrubDistance(980, increment: true, total: 1000) == 1000)
+        #expect(RouteSummaryView.adjustedScrubDistance(20, increment: false, total: 1000) == 0)
+    }
 }
