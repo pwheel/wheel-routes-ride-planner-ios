@@ -2,7 +2,7 @@
 
 **Issue:** GitHub #33
 **Date:** 2026-11-28
-**Status:** Design approved pending review; not yet implemented.
+**Status:** Implemented (GitHub #33).
 
 ## Intent
 
