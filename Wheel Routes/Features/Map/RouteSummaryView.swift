@@ -128,8 +128,9 @@ struct RouteSummaryView: View {
                 RuleMark(x: .value("Scrub", scrub.distanceMetres))
                     .foregroundStyle(.primary)
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    // Drawn inside the plot so the card's height never changes when the line appears.
-                    .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                    // Kept inside the chart so the card's height never changes when the line appears, and
+                    // inside the plot horizontally so it can't cover the y-axis labels at the route's end.
+                    .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .chart))) {
                         Text(Self.scrubReadout(for: scrub, metric: useMetric))
                             .font(.caption2)
                             .padding(.horizontal, 6)
