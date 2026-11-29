@@ -115,4 +115,38 @@ struct JourneyTests {
         #expect(route.formattedElevation(metric: false) == "↑ 476 ft ↓ 394 ft")
     }
 
+    // MARK: - Position along route
+
+    @Test func positionExactlyAtPoint() {
+        let route = journey([segment(1, elevations: [10, 20, 30], distances: [0, 100, 100])])
+        #expect(route.position(atDistance: 100) == RoutePosition(distanceMetres: 100, elevationMetres: 20, coordinate: Coordinate(longitude: 1, latitude: 0)))
+    }
+
+    @Test func positionInterpolatesBetweenPoints() {
+        let route = journey([segment(1, elevations: [10, 20], distances: [0, 100])])
+        #expect(route.position(atDistance: 25) == RoutePosition(distanceMetres: 25, elevationMetres: 12.5, coordinate: Coordinate(longitude: 0.25, latitude: 0)))
+    }
+
+    @Test func positionClampsToRouteEnds() {
+        let route = journey([segment(1, elevations: [10, 20], distances: [0, 100])])
+        #expect(route.position(atDistance: -50)?.coordinate == Coordinate(longitude: 0, latitude: 0))
+        #expect(route.position(atDistance: -50)?.distanceMetres == 0)
+        #expect(route.position(atDistance: 500)?.coordinate == Coordinate(longitude: 1, latitude: 0))
+        #expect(route.position(atDistance: 500)?.distanceMetres == 100)
+    }
+
+    @Test func positionAcrossSegmentBoundaryDoesNotDoubleCountSharedPoint() {
+        // Segment 2's first point repeats segment 1's last; built by hand so longitudes stay continuous.
+        let second = Segment(number: 2, name: "Seg 2", distanceMetres: 0, timeSeconds: 0, turn: nil,
+                             points: [Coordinate(longitude: 1, latitude: 0), Coordinate(longitude: 2, latitude: 0)],
+                             elevations: [20, 40], pointDistances: [0, 50])
+        let route = journey([segment(1, elevations: [10, 20], distances: [0, 100]), second])
+        #expect(route.position(atDistance: 125) == RoutePosition(distanceMetres: 125, elevationMetres: 30, coordinate: Coordinate(longitude: 1.5, latitude: 0)))
+    }
+
+    @Test func positionNilWhenProfileUnavailable() {
+        #expect(journey([segment(1, elevations: [10, 20], distances: [])]).position(atDistance: 0) == nil)
+        #expect(journey([]).position(atDistance: 0) == nil)
+    }
+
 }
