@@ -71,15 +71,27 @@ struct CycleStyleTests {
         }
     }
 
-    @Test func cycleLayersSitAboveEveryBaseMapLine() throws {
+    @Test func cycleLayersSitAboveEveryRoadAndBridgeLine() throws {
         let layers = try layers()
-        let lastBaseLineIndex = try #require(layers.lastIndex { layer in
+        let lastTransportationLineIndex = try #require(layers.lastIndex { layer in
             layer["type"] as? String == "line"
+                && layer["source-layer"] as? String == "transportation"
                 && !((layer["id"] as? String)?.hasPrefix("wr-") ?? false)
         })
         for id in Self.cycleLineLayerIDs {
             let index = try #require(layers.firstIndex { $0["id"] as? String == id })
-            #expect(index > lastBaseLineIndex, "\(id) is hidden under a base-map line layer")
+            #expect(index > lastTransportationLineIndex, "\(id) is hidden under a road/bridge layer")
+        }
+    }
+
+    /// Lines drawn after an extrusion layer paint straight across its faces on a pitched camera
+    /// (e.g. turn-by-turn navigation), so every cycle line must come before Liberty's buildings.
+    @Test func cycleLayersSitBelowBuildings() throws {
+        let layers = try layers()
+        let firstBuildingIndex = try #require(layers.firstIndex { $0["source-layer"] as? String == "building" })
+        for id in Self.cycleLineLayerIDs {
+            let index = try #require(layers.firstIndex { $0["id"] as? String == id })
+            #expect(index < firstBuildingIndex, "\(id) draws over buildings")
         }
     }
 

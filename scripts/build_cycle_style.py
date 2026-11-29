@@ -111,8 +111,12 @@ def main(src, dst):
         if is_motorway_fill(layer):
             layer.setdefault("paint", {})["line-color"] = MUTED_GREY
 
-    last_line = max(i for i, layer in enumerate(layers) if layer["type"] == "line")
-    layers[last_line + 1:last_line + 1] = CYCLE_LINE_LAYERS
+    # Just above the last road/bridge line, so cycleways on bridges stay visible, but still below
+    # Liberty's buildings (lines drawn after its 3D extrusion layer paint across building faces on
+    # a pitched camera) and every text label.
+    last_road_line = max(i for i, layer in enumerate(layers)
+                         if layer["type"] == "line" and layer.get("source-layer") == "transportation")
+    layers[last_road_line + 1:last_road_line + 1] = CYCLE_LINE_LAYERS
 
     poi_font = next(layer["layout"]["text-font"] for layer in layers
                     if layer.get("source-layer") == "poi" and "text-font" in layer.get("layout", {}))
