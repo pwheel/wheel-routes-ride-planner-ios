@@ -437,4 +437,74 @@ final class MapViewModelTests {
         #expect(vm.toPlace == nil)
         #expect(vm.routeOptions.isEmpty)
     }
+
+    // MARK: - Elevation scrubber (GitHub #33)
+
+    private func elevatedJourney(plan: RoutePlan = .balanced) -> Journey {
+        Journey(
+            number: 1, plan: plan, lengthMetres: 100, timeSeconds: 60,
+            segments: [
+                Segment(number: 1, name: "Hill", distanceMetres: 100, timeSeconds: 60, turn: nil,
+                        points: [Coordinate(longitude: 0.1132, latitude: 52.2054),
+                                 Coordinate(longitude: 0.1140, latitude: 52.2060)],
+                        elevations: [10, 20], pointDistances: [0, 100])
+            ]
+        )
+    }
+
+    @Test func scrubPositionFollowsScrubDistance() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        #expect(vm.scrubPosition?.elevationMetres == 15)
+    }
+
+    @Test func scrubPositionNilWithoutElevationData() {
+        vm.loadJourney(client.makeJourney())
+        vm.scrubDistance = 50
+        #expect(vm.scrubPosition == nil)
+    }
+
+    @Test func dismissScrubberClearsIt() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        vm.dismissScrubber()
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func changingPlanClearsScrub() {
+        vm.loadJourney(elevatedJourney(plan: .balanced))
+        vm.scrubDistance = 50
+        vm.selectedPlan = .quietest
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func reselectingSamePlanKeepsScrub() {
+        vm.loadJourney(elevatedJourney(plan: .balanced))
+        vm.scrubDistance = 50
+        vm.selectedPlan = .balanced
+        #expect(vm.scrubDistance == 50)
+    }
+
+    @Test func clearRouteClearsScrub() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        vm.clearRoute()
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func loadJourneyClearsScrub() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        vm.loadJourney(elevatedJourney(plan: .balanced))
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func planRouteClearsScrub() async {
+        client.journeyToReturn = elevatedJourney()
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        let c = CLLocationCoordinate2D(latitude: 52.2, longitude: 0.11)
+        await vm.planRoute(from: c, to: c)
+        #expect(vm.scrubDistance == nil)
+    }
 }
