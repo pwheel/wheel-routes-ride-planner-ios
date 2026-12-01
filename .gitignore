@@ -9,9 +9,11 @@ DerivedData/
 # Keys — never commit real keys
 Resources/APIKey_live.txt
 **/Resources/APIKey_live.txt
-Resources/ThunderforestAPIKey_live.txt
-**/Resources/ThunderforestAPIKey_live.txt
 
 # SPM
 .build/
 .swiftpm/
+
+# Leftover guard: Thunderforest was removed (OpenFreeMap replaced it), but older checkouts may still
+# hold real key files under these names. Keep them ignored until every checkout has deleted them.
+**/Resources/ThunderforestAPIKey_*
