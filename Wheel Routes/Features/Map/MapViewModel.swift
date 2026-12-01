@@ -36,7 +36,12 @@ final class MapViewModel {
     var fromPlace: Place?
     var toPlace: Place?
     var routeOptions: [RouteOption] = []
-    var selectedPlan: RoutePlan
+    /// The legend chips write this directly, so the scrub reset lives here rather than in a setter method.
+    var selectedPlan: RoutePlan {
+        didSet { if oldValue != selectedPlan { scrubDistance = nil } }
+    }
+    /// Elevation scrubber position, in metres along `currentJourney` (GitHub #33). `nil` = no line.
+    var scrubDistance: Double?
     var isLoading = false
     var errorMessage: String?
     var isPresentingLocationPermissionAlert = false
@@ -44,6 +49,15 @@ final class MapViewModel {
 
     /// The active route among `routeOptions` — feeds `ItineraryView`, Save, and GPX export.
     var currentJourney: Journey? { routeOptions.first { $0.plan == selectedPlan }?.journey }
+
+    /// Where the elevation scrubber sits on the map — read by both map engines and the card readout.
+    var scrubPosition: RoutePosition? {
+        scrubDistance.flatMap { currentJourney?.position(atDistance: $0) }
+    }
+
+    func dismissScrubber() {
+        scrubDistance = nil
+    }
 
     /// Non-prompting read of whether location access is already granted —
     /// used by `MapView` to gate passive map auto-centering so it never
@@ -116,11 +130,14 @@ final class MapViewModel {
     /// falls back to the first successful plan in quietest/balanced/fastest
     /// order, so a partially-successful fetch never leaves nothing selected.
     func planRoute(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) async {
+        scrubDistance = nil
         isLoading = true
         async let quietest = fetchOption(.quietest, from: from, to: to)
         async let balanced = fetchOption(.balanced, from: from, to: to)
         async let fastest = fetchOption(.fastest, from: from, to: to)
         routeOptions = [await quietest, await balanced, await fastest]
+        // Cleared again here: the old route's chart stays draggable while the fetch is in flight.
+        scrubDistance = nil
         if routeOptions.first(where: { $0.plan == selectedPlan })?.journey == nil,
            let fallback = routeOptions.first(where: { $0.journey != nil }) {
             selectedPlan = fallback.plan
@@ -138,6 +155,7 @@ final class MapViewModel {
     }
 
     func clearRoute() {
+        scrubDistance = nil
         routeOptions = []
         fromPlace = nil
         toPlace = nil
@@ -152,6 +170,7 @@ final class MapViewModel {
     /// not fetch comparison routes for the other two plans, since reloading
     /// a specific saved route is a distinct flow from fresh planning.
     func loadJourney(_ journey: Journey) {
+        scrubDistance = nil
         routeOptions = [RouteOption(plan: journey.plan, journey: journey, errorMessage: nil)]
         selectedPlan = journey.plan
         searchResults = []

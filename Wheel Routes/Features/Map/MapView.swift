@@ -16,6 +16,7 @@ struct MapView: View {
     @State private var vm: MapViewModel
     @Environment(\.apiClient) private var apiClient
     @Environment(\.locationService) private var locationService
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage("useMetric") private var useMetric = true
     @AppStorage("navigationMuted") private var navigationMuted = false
     /// The running turn-by-turn session, if any. Holding the view model here means it's
@@ -223,6 +224,15 @@ struct MapView: View {
         vm.currentJourney != nil && !isSearchFieldFocused
     }
 
+    /// The elevation scrubber's map marker (GitHub #33), shown only while the card's chart is
+    /// visible: a marker with no line to explain it would be confusing. `scrubDistance` survives
+    /// while hidden, so rotating back from landscape restores both.
+    private var scrubMarker: (position: RoutePosition, plan: RoutePlan)? {
+        guard showsSummaryCard, verticalSizeClass != .compact,
+              let position = vm.scrubPosition, let plan = vm.currentJourney?.plan else { return nil }
+        return (position, plan)
+    }
+
     /// Identifies the selected route, changing when a new route is planned or the plan is switched.
     private var routeFitKey: String? {
         vm.currentJourney.map { "\($0.id)-\($0.plan.rawValue)" }
@@ -274,7 +284,7 @@ struct MapView: View {
                 VStack(spacing: 0) {
                     startNavigationButton
                     if !isSearchFieldFocused {
-                        RouteSummaryView(journey: journey, tint: color(for: journey.plan))
+                        RouteSummaryView(journey: journey, tint: color(for: journey.plan), scrubDistance: $vm.scrubDistance)
                             // Not cleared on disappear: a tab switch fires `onDisappear` too, and a
                             // card that returns at the same height doesn't report it again.
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { summaryCardHeight = $0 }
@@ -422,11 +432,23 @@ struct MapView: View {
             if let to = vm.toPlace {
                 Marker("End", coordinate: to.clCoordinate).tint(.red)
             }
+            if let marker = scrubMarker {
+                Annotation("", coordinate: marker.position.coordinate.clCoordinate, anchor: .center) {
+                    Circle()
+                        .fill(color(for: marker.plan))
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(.white, lineWidth: 3))
+                }
+                .annotationTitles(.hidden)
+            }
         }
         .mapStyle(style)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
         .ignoresSafeArea(edges: .bottom)
-        .onTapGesture { isSearchFieldFocused = false }
+        .onTapGesture {
+            isSearchFieldFocused = false
+            vm.dismissScrubber()
+        }
         // Keep the OSM-path camera in sync with user-driven Apple-map gestures (pan/zoom/rotate),
         // not just the 3 programmatic recenters `updateCamera(to:)` already covers — otherwise
         // switching to an OSM style discards whatever the user just panned to. Only mounted while
@@ -489,6 +511,17 @@ struct MapView: View {
                     .iconImage(MapView.waypointSymbolImage)
                     .iconColor(.systemRed)
             }
+            // Declared last so it draws above the routes and waypoints.
+            if let marker = scrubMarker {
+                let scrubSource = ShapeSource(identifier: "scrub-position") {
+                    MLNPointFeature(coordinate: marker.position.coordinate.clCoordinate)
+                }
+                CircleStyleLayer(identifier: "scrub-position-circle", source: scrubSource)
+                    .radius(7)
+                    .color(uiColor(for: marker.plan))
+                    .strokeColor(.white)
+                    .strokeWidth(3)
+            }
         }
         // Move MapLibre's attribution control out from under the new bottom-right layers button
         // (which the ODbL/Thunderforest ToS-required attribution must stay visible/tappable
@@ -523,7 +556,10 @@ struct MapView: View {
         .onMapViewProxyUpdate { mapLibreContentInset = $0.contentInset }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
         .ignoresSafeArea(edges: .bottom)
-        .onTapGesture { isSearchFieldFocused = false }
+        .onTapGesture {
+            isSearchFieldFocused = false
+            vm.dismissScrubber()
+        }
         // Propagate user-driven OSM-map gestures back to the Apple-path camera, mirroring
         // `appleMap`'s `.onMapCameraChange` above. Guarded to gesture-originated changes
         // (`lastReasonForChange != .programmatic`) so this doesn't just re-derive `position` from
