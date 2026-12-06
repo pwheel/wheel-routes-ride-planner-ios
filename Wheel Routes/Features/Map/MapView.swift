@@ -43,8 +43,8 @@ struct MapView: View {
     @AppStorage("mapStyle") private var mapStyleRawValue = MapStyleOption.defaultOption.rawValue
 
     /// MapLibre style URLs, resolved once per style (not on every `body` evaluation) by
-    /// `updateOSMStyleCacheIfNeeded()`, keyed by style: a remote URL, a bundled JSON file, or
-    /// a generated style-JSON temp file.
+    /// `updateOSMStyleCacheIfNeeded()`, keyed by style: a remote URL or a generated style-JSON
+    /// temp file.
     @State private var osmStyleURLCache: [MapStyleOption: URL] = [:]
 
     /// Shared base image for the OSM path's start/end waypoint symbols — hoisted to a static
@@ -301,7 +301,7 @@ struct MapView: View {
             osmMap(styleURL: styleURL)
         } else {
             // The style URL hasn't been resolved yet (or failed: a generated file that couldn't
-            // be written, or a missing bundled style) — degrade to Apple's standard style rather
+            // be written) — degrade to Apple's standard style rather
             // than pointing MapLibre at a guaranteed-nonexistent file.
             // `.task(id: selectedMapStyle)` below populates the cache, which re-evaluates this
             // view and switches to `osmMap` as soon as it lands.

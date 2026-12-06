@@ -28,7 +28,7 @@ struct MapStyleOptionTests {
     }
 
     @Test func osmStylesAreNotApple() {
-        for option in [MapStyleOption.osmStandard, .cyclOSM, .cycleMap] {
+        for option in [MapStyleOption.osmStandard, .cyclOSM] {
             #expect(option.group == .openStreetMap)
             #expect(!option.isApple)
             #expect(option.appleMapStyle == nil)
@@ -41,9 +41,12 @@ struct MapStyleOptionTests {
         #expect(MapStyleOption.openFreeMapLibertyURL == liberty)
     }
 
-    @Test func cycleMapLoadsTheBundledCycleStyle() {
-        #expect(MapStyleOption.cycleMap.mapLibreStyleSource == .bundled(resourceName: "WheelRoutesCycle"))
-        #expect(MapStyleOption.cycleStyleResourceName == "WheelRoutesCycle")
+    /// "Cycle Map" was removed (UAT finding 1): OpenFreeMap's tiles carry too little cycling
+    /// data for it to differ visibly from OSM Standard. A saved "cycleMap" choice must no longer
+    /// decode, so `MapView` falls back to `MapStyleOption.defaultOption`.
+    @Test func cycleMapIsNoLongerOffered() {
+        #expect(MapStyleOption(rawValue: "cycleMap") == nil)
+        #expect(MapStyleOption.allCases.filter { !$0.isApple } == [.osmStandard, .cyclOSM])
     }
 
     @Test func cyclOSMIsAGeneratedRasterDocumentWithThreeSubdomains() throws {
@@ -58,19 +61,6 @@ struct MapStyleOptionTests {
         #expect(try MapLibreStyleSource.remote(url).resolveURL(temporaryFileName: "unused") == url)
     }
 
-    @Test func bundledSourceResolvesToAnExistingFileURL() throws {
-        let url = try MapLibreStyleSource.bundled(resourceName: "WheelRoutesCycle")
-            .resolveURL(temporaryFileName: "unused")
-        #expect(url.isFileURL)
-        #expect(FileManager.default.fileExists(atPath: url.path))
-    }
-
-    @Test func missingBundledSourceThrows() {
-        #expect(throws: MapLibreStyleSource.Error.missingBundledStyle("NoSuchStyle")) {
-            try MapLibreStyleSource.bundled(resourceName: "NoSuchStyle").resolveURL(temporaryFileName: "unused")
-        }
-    }
-
     @Test func generatedSourceWritesValidJSONToDisk() throws {
         let source = try #require(MapStyleOption.cyclOSM.mapLibreStyleSource)
         let url = try source.resolveURL(temporaryFileName: "test-cyclosm-style")
@@ -82,7 +72,7 @@ struct MapStyleOptionTests {
     }
 
     @Test func persistedRawValuesStillResolveToAStyle() throws {
-        for raw in ["osmStandard", "cycleMap", "cyclOSM"] {
+        for raw in ["osmStandard", "cyclOSM"] {
             let option = try #require(MapStyleOption(rawValue: raw))
             #expect(option.mapLibreStyleSource != nil, "\(raw) has no MapLibre style")
         }
@@ -101,7 +91,6 @@ struct MapStyleOptionTests {
             let strings: [String]
             switch option.mapLibreStyleSource {
             case .remote(let url): strings = [url.absoluteString]
-            case .bundled(let name): strings = [name]
             case .generated(let document): strings = document.sources.values.flatMap(\.tiles)
             case nil: strings = []
             }
@@ -123,7 +112,7 @@ struct MapStyleOptionTests {
     }
 
     @Test func osmStylesNavigateInTheirOwnStyle() {
-        for option in [MapStyleOption.osmStandard, .cyclOSM, .cycleMap] {
+        for option in [MapStyleOption.osmStandard, .cyclOSM] {
             #expect(option.navigationStyle == option)
         }
     }

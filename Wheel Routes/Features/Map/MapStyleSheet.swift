@@ -8,10 +8,10 @@ struct MapStyleSheet: View {
         MapStyleOption.allCases.filter { $0.group == .apple }
     }
 
-    /// CyclOSM first (the recommended default), then Cycle Map, then OSM Standard —
+    /// CyclOSM first (the recommended default), then OSM Standard —
     /// an explicit order independent of `MapStyleOption`'s declaration order.
     private var osmOptions: [MapStyleOption] {
-        [.cyclOSM, .cycleMap, .osmStandard]
+        [.cyclOSM, .osmStandard]
     }
 
     var body: some View {

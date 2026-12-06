@@ -13,7 +13,6 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
     case appleSatellite
     case osmStandard
     case cyclOSM
-    case cycleMap
 
     static let defaultOption: MapStyleOption = .cyclOSM
 
@@ -22,7 +21,7 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
     var group: MapStyleGroup {
         switch self {
         case .appleStandard, .appleHybrid, .appleSatellite: return .apple
-        case .osmStandard, .cyclOSM, .cycleMap: return .openStreetMap
+        case .osmStandard, .cyclOSM: return .openStreetMap
         }
     }
 
@@ -40,7 +39,6 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         case .appleSatellite: return "Apple Satellite"
         case .osmStandard: return "OSM Standard"
         case .cyclOSM: return "CyclOSM"
-        case .cycleMap: return "Cycle Map"
         }
     }
 
@@ -50,16 +48,12 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         case .appleStandard: return .standard
         case .appleHybrid: return .hybrid
         case .appleSatellite: return .imagery
-        case .osmStandard, .cyclOSM, .cycleMap: return nil
+        case .osmStandard, .cyclOSM: return nil
         }
     }
 
     /// OpenFreeMap's hosted Liberty vector style, used unchanged for "OSM Standard".
     static let openFreeMapLibertyURL = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
-
-    /// The bundled `<name>.json` vector style for "Cycle Map": Liberty plus `wr-*` cycling layers,
-    /// built by `scripts/build_cycle_style.py`.
-    static let cycleStyleResourceName = "WheelRoutesCycle"
 
     /// Where MapLibre gets this style from; `nil` for the 3 Apple cases. Vector styles take their
     /// attribution from OpenFreeMap's TileJSON, so only the generated CyclOSM raster style sets one.
@@ -67,8 +61,6 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         switch self {
         case .osmStandard:
             return .remote(Self.openFreeMapLibertyURL)
-        case .cycleMap:
-            return .bundled(resourceName: Self.cycleStyleResourceName)
         case .cyclOSM:
             let source = MapLibreStyleDocument.Source(
                 tiles: [
@@ -93,7 +85,6 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         case .appleSatellite: return .brown
         case .osmStandard: return .green
         case .cyclOSM: return .orange
-        case .cycleMap: return .teal
         }
     }
 
@@ -105,33 +96,22 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
         case .appleSatellite: return "camera.fill"
         case .osmStandard: return "map.fill"
         case .cyclOSM: return "bicycle"
-        case .cycleMap: return "bicycle.circle.fill"
         }
     }
 
 }
 
-/// Where a MapLibre style comes from: a hosted style URL, a style JSON bundled in the app, or a
-/// small style document generated in code (written to a temp file, since MapLibre loads by URL).
+/// Where a MapLibre style comes from: a hosted style URL, or a small style document generated in
+/// code (written to a temp file, since MapLibre loads by URL).
 enum MapLibreStyleSource: Equatable {
     case remote(URL)
-    case bundled(resourceName: String)
     case generated(MapLibreStyleDocument)
 
-    enum Error: Swift.Error, Equatable {
-        case missingBundledStyle(String)
-    }
-
-    /// The URL to hand MapLibre: `.remote` as-is, `.bundled` as its `<resourceName>.json` file
-    /// URL in `bundle`, `.generated` written to `<tmp>/<temporaryFileName>.json`.
-    func resolveURL(in bundle: Bundle = .main, temporaryFileName: String) throws -> URL {
+    /// The URL to hand MapLibre: `.remote` as-is, `.generated` written to
+    /// `<tmp>/<temporaryFileName>.json`.
+    func resolveURL(temporaryFileName: String) throws -> URL {
         switch self {
         case .remote(let url):
-            return url
-        case .bundled(let resourceName):
-            guard let url = bundle.url(forResource: resourceName, withExtension: "json") else {
-                throw Error.missingBundledStyle(resourceName)
-            }
             return url
         case .generated(let document):
             return try document.writeToTemporaryFile(named: temporaryFileName)
