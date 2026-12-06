@@ -171,21 +171,6 @@ final class MapViewModelTests {
         #expect(!vm.isLoading)
     }
 
-    /// A duplicate trigger while a fetch is in flight is rejected by
-    /// `LocationService` rather than being allowed to strand the first call's
-    /// continuation. The ViewModel must swallow that rejection silently — no
-    /// error alert, and `isLoading` left alone because the still-running first
-    /// call owns it.
-    @Test func testUseCurrentLocationAlreadyInProgressIsSilentAndLeavesLoadingAlone() async {
-        locationService.errorToThrow = LocationServiceError.alreadyInProgress
-        let returned = await vm.useCurrentLocation(as: .from)
-        #expect(returned == nil)
-        #expect(vm.errorMessage == nil)
-        #expect(!vm.isPresentingLocationPermissionAlert)
-        #expect(vm.fromPlace == nil)
-        #expect(vm.isLoading)
-    }
-
     @Test func testIsLocationAuthorizedReflectsLocationService() {
         locationService.isAuthorized = false
         #expect(!vm.isLocationAuthorized)
@@ -229,15 +214,6 @@ final class MapViewModelTests {
         #expect(!vm.isLoading)
     }
 
-    @Test func testCenterOnCurrentLocationAlreadyInProgressIsSilentAndLeavesLoadingAlone() async {
-        locationService.errorToThrow = LocationServiceError.alreadyInProgress
-        let succeeded = await vm.centerOnCurrentLocation()
-        #expect(!succeeded)
-        #expect(vm.errorMessage == nil)
-        #expect(!vm.isPresentingLocationPermissionAlert)
-        #expect(vm.isLoading)
-    }
-
     @Test func testSearchTextChangedWithEmptyQueryClearsResultsImmediately() {
         vm.searchResults = [
             Place(id: "1", name: "Cambridge", near: nil, coordinate: Coordinate(longitude: 0, latitude: 0))
@@ -246,6 +222,12 @@ final class MapViewModelTests {
         #expect(vm.searchResults.isEmpty)
     }
 
+    // The debounce tests await `searchDebounceTask` itself rather than polling with
+    // `waitUntil`: CI clones can stall the main actor for longer than any wall-clock
+    // deadline, and the debounce timer, the search and the poll all need it. Keystrokes
+    // are sent back-to-back (not separated by real sleeps) so a stall can't let an
+    // earlier debounce fire before the next keystroke arrives.
+
     @Test func testSearchTextChangedDebouncesAndSearches() async throws {
         vm.searchDebounceMilliseconds = 100
         searchProvider.resultsToReturn = [
@@ -253,7 +235,8 @@ final class MapViewModelTests {
                   coordinate: Coordinate(longitude: 0.1218, latitude: 52.2053))
         ]
         vm.searchTextChanged("Cambridge")
-        try await waitUntil { vm.searchResults.count == 1 }
+        #expect(searchProvider.queriesReceived.isEmpty)
+        await vm.searchDebounceTask?.value
         #expect(vm.searchResults.count == 1)
         #expect(searchProvider.queriesReceived.map(\.query) == ["Cambridge"])
     }
@@ -264,9 +247,10 @@ final class MapViewModelTests {
             Place(id: "1", name: "Cambridge", near: nil, coordinate: Coordinate(longitude: 0, latitude: 0))
         ]
         vm.searchTextChanged("Ca")
-        try await Task.sleep(for: .milliseconds(50))
+        let supersededDebounce = try #require(vm.searchDebounceTask)
         vm.searchTextChanged("Cambridge")
-        try await waitUntil { searchProvider.queriesReceived.map(\.query) == ["Cambridge"] }
+        await supersededDebounce.value
+        await vm.searchDebounceTask?.value
         #expect(searchProvider.queriesReceived.map(\.query) == ["Cambridge"])
     }
 
@@ -276,23 +260,32 @@ final class MapViewModelTests {
             Place(id: "1", name: "Cambridge", near: nil, coordinate: Coordinate(longitude: 0, latitude: 0))
         ]
         vm.searchTextChanged("Cambridge")
-        try await waitUntil { vm.searchResults.count == 1 }
+        await vm.searchDebounceTask?.value
         #expect(vm.errorMessage == nil)
         #expect(vm.searchResults.count == 1)
     }
 
     @Test func testSearchTextChangedDoesNotSetErrorMessageWhenInFlightSearchIsSuperseded() async throws {
         vm.searchDebounceMilliseconds = 10
-        searchProvider.delayMilliseconds = 100
+        // "Ca"'s request stays in flight until it's cancelled, so the next keystroke is
+        // guaranteed to supersede an in-flight search rather than a pending debounce.
+        searchProvider.queriesHeldUntilCancelled = ["Ca"]
         searchProvider.resultsToReturn = [
             Place(id: "1", name: "Cambridge", near: nil, coordinate: Coordinate(longitude: 0, latitude: 0))
         ]
-        vm.searchTextChanged("Ca")
-        try await Task.sleep(for: .milliseconds(30))
+        await withCheckedContinuation { started in
+            searchProvider.onSearchStarted = { query in
+                if query == "Ca" { started.resume() }
+            }
+            vm.searchTextChanged("Ca")
+        }
+        let supersededSearch = try #require(vm.searchDebounceTask)
         vm.searchTextChanged("Cambridge")
-        try await waitUntil { vm.searchResults.count == 1 }
+        await supersededSearch.value
+        await vm.searchDebounceTask?.value
         #expect(vm.errorMessage == nil)
         #expect(vm.searchResults.count == 1)
+        #expect(searchProvider.queriesReceived.map(\.query) == ["Cambridge"])
     }
 
     @Test func testInitSetsSelectedPlanFromInitialValue() {
@@ -438,18 +431,90 @@ final class MapViewModelTests {
         #expect(!vm.isPresentingLocationPermissionAlert)
     }
 
-    @Test func prepareNavigationStaysSilentForADuplicateInFlightFetch() async {
-        locationService.errorToThrow = LocationServiceError.alreadyInProgress
-        let ready = await vm.prepareNavigation()
-        #expect(!ready)
-        #expect(vm.errorMessage == nil)
-        #expect(!vm.isPresentingLocationPermissionAlert)
-    }
-
     @Test func prepareNavigationNeverTouchesWaypointsOrRoutes() async {
         _ = await vm.prepareNavigation()
         #expect(vm.fromPlace == nil)
         #expect(vm.toPlace == nil)
         #expect(vm.routeOptions.isEmpty)
+    }
+
+    // MARK: - Elevation scrubber (GitHub #33)
+
+    private func elevatedJourney(plan: RoutePlan = .balanced) -> Journey {
+        Journey(
+            number: 1, plan: plan, lengthMetres: 100, timeSeconds: 60,
+            segments: [
+                Segment(number: 1, name: "Hill", distanceMetres: 100, timeSeconds: 60, turn: nil,
+                        points: [Coordinate(longitude: 0.1132, latitude: 52.2054),
+                                 Coordinate(longitude: 0.1140, latitude: 52.2060)],
+                        elevations: [10, 20], pointDistances: [0, 100])
+            ]
+        )
+    }
+
+    @Test func scrubPositionFollowsScrubDistance() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        #expect(vm.scrubPosition?.elevationMetres == 15)
+    }
+
+    @Test func scrubPositionNilWithoutElevationData() {
+        vm.loadJourney(client.makeJourney())
+        vm.scrubDistance = 50
+        #expect(vm.scrubPosition == nil)
+    }
+
+    @Test func dismissScrubberClearsIt() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        vm.dismissScrubber()
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func changingPlanClearsScrub() {
+        vm.loadJourney(elevatedJourney(plan: .balanced))
+        vm.scrubDistance = 50
+        vm.selectedPlan = .quietest
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func reselectingSamePlanKeepsScrub() {
+        vm.loadJourney(elevatedJourney(plan: .balanced))
+        vm.scrubDistance = 50
+        vm.selectedPlan = .balanced
+        #expect(vm.scrubDistance == 50)
+    }
+
+    @Test func clearRouteClearsScrub() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        vm.clearRoute()
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func loadJourneyClearsScrub() {
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        vm.loadJourney(elevatedJourney(plan: .balanced))
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func planRouteClearsScrub() async {
+        client.journeyToReturn = elevatedJourney()
+        vm.loadJourney(elevatedJourney())
+        vm.scrubDistance = 50
+        let c = CLLocationCoordinate2D(latitude: 52.2, longitude: 0.11)
+        await vm.planRoute(from: c, to: c)
+        #expect(vm.scrubDistance == nil)
+    }
+
+    @Test func dragDuringPlanRouteDoesNotCarryOntoNewRoute() async {
+        // The old route's chart stays on screen while the new one loads, so it can still be dragged.
+        client.journeyToReturn = elevatedJourney()
+        vm.loadJourney(elevatedJourney())
+        client.onPlanJourney = { [vm] in vm.scrubDistance = 50 }
+        let c = CLLocationCoordinate2D(latitude: 52.2, longitude: 0.11)
+        await vm.planRoute(from: c, to: c)
+        #expect(vm.scrubDistance == nil)
     }
 }

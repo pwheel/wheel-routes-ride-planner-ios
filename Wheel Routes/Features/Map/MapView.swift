@@ -5,10 +5,18 @@ import MapLibreSwiftDSL
 import MapLibreSwiftUI
 import FerrostarCore
 
+/// The screen measurements a route fit depends on. See `MapView.routeFitLayout`.
+private struct RouteFitLayout: Equatable {
+    let mapFrame: CGRect
+    let topOverlayFrame: CGRect
+    let bottomOverlayFrame: CGRect
+}
+
 struct MapView: View {
     @State private var vm: MapViewModel
     @Environment(\.apiClient) private var apiClient
     @Environment(\.locationService) private var locationService
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @AppStorage("useMetric") private var useMetric = true
     @AppStorage("navigationMuted") private var navigationMuted = false
     /// The running turn-by-turn session, if any. Holding the view model here means it's
@@ -36,6 +44,17 @@ struct MapView: View {
     /// on every style switch (see `.task(id: selectedMapStyle)` below) so a stale heading from the
     /// previous engine can't leave `compassButton` incorrectly visible after switching styles.
     @State private var currentHeading: Double = 0
+    /// Last measured height of the route summary card. Kept while the card is hidden, so only
+    /// read it when `showsSummaryCard`. See `mapControlMargins`.
+    @State private var summaryCardHeight: CGFloat = 0
+    /// True from when the selected route changes until `frameRoute(_:in:)` has fit the camera to it.
+    @State private var isRouteFitPending = false
+    /// Global frames of the map and the overlays it must clear, feeding `routeFitLayout`.
+    @State private var mapFrame = CGRect.zero
+    @State private var topOverlayFrame = CGRect.zero
+    @State private var bottomOverlayFrame = CGRect.zero
+    /// MapLibre's automatic content inset, last reported by `osmMap`. See `frameRoute(_:in:)`.
+    @State private var mapLibreContentInset = UIEdgeInsets.zero
     /// The Apple path's last-seen camera, captured alongside `currentHeading` so `resetToNorth()`
     /// can rebuild it with `heading: 0` while preserving center/distance/pitch — MapKit's
     /// `MapCameraPosition` binding has no in-place "just zero the heading" API.
@@ -73,6 +92,38 @@ struct MapView: View {
     private func updateCamera(to region: MKCoordinateRegion) {
         position = .region(region)
         mapLibreCamera = MapView.mapViewCamera(for: region)
+    }
+
+    /// The measurements a pending route fit will use, or `nil` while no fit can run: nothing is
+    /// pending, or the search field is focused, when the card is hidden and the keyboard displaces
+    /// the bottom overlay (`.task(id: routeFitLayout)` runs the fit once focus clears).
+    private var routeFitLayout: RouteFitLayout? {
+        guard isRouteFitPending, !isSearchFieldFocused, vm.currentJourney != nil, !bottomOverlayFrame.isEmpty else { return nil }
+        return RouteFitLayout(mapFrame: mapFrame, topOverlayFrame: topOverlayFrame, bottomOverlayFrame: bottomOverlayFrame)
+    }
+
+    /// Fits the camera to `journey` above the bottom overlay and below the search bar and legend.
+    /// Writes both engines' cameras, like `updateCamera(to:)`, so a later style switch keeps the fit.
+    private func frameRoute(_ journey: Journey, in layout: RouteFitLayout) {
+        guard let framing = RouteFraming(
+            coordinates: journey.allCoordinates,
+            mapSize: layout.mapFrame.size,
+            obstructions: RouteFraming.obstructions(
+                mapFrame: layout.mapFrame,
+                topOverlayFrame: layout.topOverlayFrame,
+                bottomOverlayFrame: layout.bottomOverlayFrame
+            )
+        ) else { return }
+        // Both engines come out north-up, and MapLibre's bounding-box state carries no heading for
+        // `osmMap`'s `.onChange(of: mapLibreCamera)` to pick up.
+        currentHeading = 0
+        withAnimation {
+            position = .region(framing.region)
+            mapLibreCamera = .boundingBox(
+                MLNCoordinateBounds(sw: framing.southWest, ne: framing.northEast),
+                edgePadding: framing.edgePadding(discounting: mapLibreContentInset)
+            )
+        }
     }
 
     /// Switches the camera into each framework's own follow-user-location
@@ -163,6 +214,30 @@ struct MapView: View {
         nonmutating set { mapStyleRawValue = newValue.rawValue }
     }
 
+    /// Margins for MapLibre's logo and attribution controls: their default 8 pt inset, plus the
+    /// route summary card and its 16 pt bottom padding while the card is showing.
+    private var mapControlMargins: CGPoint {
+        CGPoint(x: 8, y: showsSummaryCard && summaryCardHeight > 0 ? summaryCardHeight + 24 : 8)
+    }
+
+    private var showsSummaryCard: Bool {
+        vm.currentJourney != nil && !isSearchFieldFocused
+    }
+
+    /// The elevation scrubber's map marker (GitHub #33), shown only while the card's chart is
+    /// visible: a marker with no line to explain it would be confusing. `scrubDistance` survives
+    /// while hidden, so rotating back from landscape restores both.
+    private var scrubMarker: (position: RoutePosition, plan: RoutePlan)? {
+        guard showsSummaryCard, verticalSizeClass != .compact,
+              let position = vm.scrubPosition, let plan = vm.currentJourney?.plan else { return nil }
+        return (position, plan)
+    }
+
+    /// Identifies the selected route, changing when a new route is planned or the plan is switched.
+    private var routeFitKey: String? {
+        vm.currentJourney.map { "\($0.id)-\($0.plan.rawValue)" }
+    }
+
     private var mapStyleBinding: Binding<MapStyleOption> {
         Binding(get: { selectedMapStyle }, set: { selectedMapStyle = $0 })
     }
@@ -184,6 +259,7 @@ struct MapView: View {
                 if !vm.routeOptions.isEmpty { legendRow.padding(.top, 8) }
             }
             .padding(.top, 8)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { topOverlayFrame = $0 }
         }
         .overlay(alignment: .bottomTrailing) { mapControlButtons }
         .navigationTitle("Plan Route")
@@ -204,7 +280,25 @@ struct MapView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if vm.currentJourney != nil { startNavigationButton }
+            if let journey = vm.currentJourney {
+                VStack(spacing: 0) {
+                    startNavigationButton
+                    if !isSearchFieldFocused {
+                        RouteSummaryView(journey: journey, tint: color(for: journey.plan), scrubDistance: $vm.scrubDistance)
+                            // Not cleared on disappear: a tab switch fires `onDisappear` too, and a
+                            // card that returns at the same height doesn't report it again.
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { summaryCardHeight = $0 }
+                            .padding(.leading)
+                            // Clears the control column: 16 outer padding + ~50 button + 12 gap.
+                            .padding(.trailing, 78)
+                            // Lines the card's bottom edge up with `mapControlButtons`.
+                            .padding(.bottom)
+                    }
+                }
+                // Not cleared on disappear: a tab switch fires `onDisappear` too, and an overlay
+                // returning with an unchanged frame doesn't report its geometry again.
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { bottomOverlayFrame = $0 }
+            }
         }
         .fullScreenCover(item: $activeNavigation) { navigation in
             NavigationScreen(navigation: navigation, locationService: locationService)
@@ -239,15 +333,22 @@ struct MapView: View {
         .onChange(of: pendingJourney) { _, newValue in
             guard let journey = newValue else { return }
             vm.loadJourney(journey)
-            if let end = journey.allCoordinates.last {
-                withAnimation {
-                    updateCamera(to: MKCoordinateRegion(
-                        center: end,
-                        span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-                    ))
-                }
-            }
+            // Set here as well as below: reloading the route already showing changes no route key.
+            isRouteFitPending = true
             pendingJourney = nil
+        }
+        .onChange(of: routeFitKey) { _, newValue in
+            isRouteFitPending = newValue != nil
+        }
+        // Waits for layout to settle: the card and legend appear in the same update as the route,
+        // and search-focus changes resize the overlays. Any change to the measurements restarts
+        // this. Only runs while a fit is pending, so later resizes never move a framed camera.
+        .task(id: routeFitLayout) {
+            guard let layout = routeFitLayout else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let journey = vm.currentJourney else { return }
+            frameRoute(journey, in: layout)
+            isRouteFitPending = false
         }
         .onChange(of: pendingPlaceSelection) { _, newValue in
             guard let selection = newValue else { return }
@@ -283,11 +384,12 @@ struct MapView: View {
             guard vm.isLocationAuthorized else { return }
             startTrackingCurrentLocation()
         }
-        // One-shot bias-coordinate fetch, tied to this view's real lifetime
-        // (not `MapViewModel.init`, which runs on every discarded
-        // reconstruction of the `@State` value — e.g. every tab switch).
-        // `.task` only runs once per view identity, matching that intent
-        // without an extra `@State` guard flag.
+        // Bias-coordinate fetch, tied to the view's appearance rather than
+        // `MapViewModel.init`, which runs on every discarded reconstruction of
+        // the `@State` value. `.task` re-runs each time the view appears (e.g.
+        // switching back to the Map tab), so this can overlap a "Current
+        // Location" tap. That's safe: `LocationService` makes overlapping
+        // calls share one fetch (GitHub #32).
         .task {
             vm.loadBiasCoordinateIfAuthorized()
         }
@@ -311,6 +413,8 @@ struct MapView: View {
 
     private func appleMap(style: MapStyle) -> some View {
         Map(position: $position) {
+            // Plain dot only: MapKit draws no heading beam on a north-up map (confirmed on a
+            // device), so the GitHub #28 beam is OSM-only. See `osmMap`.
             UserAnnotation()
             ForEach(nonSelectedRouteOptions) { option in
                 if let journey = option.journey {
@@ -329,10 +433,23 @@ struct MapView: View {
             if let to = vm.toPlace {
                 Marker("End", coordinate: to.clCoordinate).tint(.red)
             }
+            if let marker = scrubMarker {
+                Annotation("", coordinate: marker.position.coordinate.clCoordinate, anchor: .center) {
+                    Circle()
+                        .fill(color(for: marker.plan))
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(.white, lineWidth: 3))
+                }
+                .annotationTitles(.hidden)
+            }
         }
         .mapStyle(style)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
         .ignoresSafeArea(edges: .bottom)
-        .onTapGesture { isSearchFieldFocused = false }
+        .onTapGesture {
+            isSearchFieldFocused = false
+            vm.dismissScrubber()
+        }
         // Keep the OSM-path camera in sync with user-driven Apple-map gestures (pan/zoom/rotate),
         // not just the 3 programmatic recenters `updateCamera(to:)` already covers — otherwise
         // switching to an OSM style discards whatever the user just panned to. Only mounted while
@@ -395,6 +512,17 @@ struct MapView: View {
                     .iconImage(MapView.waypointSymbolImage)
                     .iconColor(.systemRed)
             }
+            // Declared last so it draws above the routes and waypoints.
+            if let marker = scrubMarker {
+                let scrubSource = ShapeSource(identifier: "scrub-position") {
+                    MLNPointFeature(coordinate: marker.position.coordinate.clCoordinate)
+                }
+                CircleStyleLayer(identifier: "scrub-position-circle", source: scrubSource)
+                    .radius(7)
+                    .color(uiColor(for: marker.plan))
+                    .strokeColor(.white)
+                    .strokeWidth(3)
+            }
         }
         // Move MapLibre's attribution control out from under the new bottom-right layers button
         // (which the ODbL/OpenFreeMap-required attribution must stay visible/tappable
@@ -402,13 +530,37 @@ struct MapView: View {
         // No `CompassView()` here (unlike this file's history) — it's pinned to the map's
         // top-trailing corner, which sits directly under `searchBar`'s opaque background in this
         // screen's layout (GitHub #3 follow-up); `compassButton`, stacked above `recenterButton`,
-        // replaces it for both engines instead.
+        // replaces it for both engines instead. Both controls lift above the route summary card
+        // while it's showing, since the card would otherwise cover them at the bottom-left.
         .mapControls {
-            LogoView()
-            AttributionButton().position(.bottomLeft)
+            LogoView().margins(mapControlMargins)
+            AttributionButton().position(.bottomLeft).margins(mapControlMargins)
         }
+        // Heading "gaze" beam on the blue dot (GitHub #28), MapLibre's own
+        // `showsUserHeadingIndicator`. OSM styles only: the Apple path has no equivalent (see
+        // `appleMap`). Gated on existing authorization because setting it `true` also
+        // turns on `showsUserLocation`, which would fire the system permission prompt at launch
+        // for a not-yet-asked user. `isLocationAuthorized` is a non-observable read, so it's
+        // sampled here in `body` and re-sampled on every re-render (e.g. the camera change that
+        // follows a successful recenter). swiftui-dsl only runs this closure from
+        // `updateUIViewController`, never on initial mount — any later re-render applies it.
+        // The first such update can still arrive before layout, so wait for a real frame: setting
+        // the flag on a 0x0 view starts location updates too early, and launch auto-centering then
+        // flies in from world zoom, where MapLibre clamps latitude to 0 and strands the camera on
+        // the equator.
+        .unsafeMapViewControllerModifier { [showsHeading = vm.isLocationAuthorized] controller in
+            if controller.mapView.frame.size != .zero,
+               controller.mapView.showsUserHeadingIndicator != showsHeading {
+                controller.mapView.showsUserHeadingIndicator = showsHeading
+            }
+        }
+        .onMapViewProxyUpdate { mapLibreContentInset = $0.contentInset }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
         .ignoresSafeArea(edges: .bottom)
-        .onTapGesture { isSearchFieldFocused = false }
+        .onTapGesture {
+            isSearchFieldFocused = false
+            vm.dismissScrubber()
+        }
         // Propagate user-driven OSM-map gestures back to the Apple-path camera, mirroring
         // `appleMap`'s `.onMapCameraChange` above. Guarded to gesture-originated changes
         // (`lastReasonForChange != .programmatic`) so this doesn't just re-derive `position` from
@@ -756,11 +908,14 @@ struct MapView: View {
             // user's retry after they fix permissions in Settings.
             guard let place = await vm.useCurrentLocation(as: role) else { return }
             if role == .from { selectingFor = .to }
-            withAnimation {
-                updateCamera(to: MKCoordinateRegion(
-                    center: place.clCoordinate,
-                    span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-                ))
+            // This resumes after any route planning, so with a route the fit takes over instead.
+            if vm.currentJourney == nil {
+                withAnimation {
+                    updateCamera(to: MKCoordinateRegion(
+                        center: place.clCoordinate,
+                        span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
+                    ))
+                }
             }
             if vm.fromPlace != nil && vm.toPlace != nil {
                 isSearchFieldFocused = false

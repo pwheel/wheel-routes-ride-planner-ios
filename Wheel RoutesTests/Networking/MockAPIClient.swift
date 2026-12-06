@@ -16,6 +16,8 @@ final class MockAPIClient: APIClientProtocol {
     /// Every `planJourney` request, in order, recorded before any configured error is thrown
     /// (the real client can also fail before sending, e.g. while building the URL).
     private(set) var planJourneyCalls: [(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, plan: RoutePlan)] = []
+    /// Runs inside each `planJourney` call, before it returns — lets a test act while a fetch is in flight.
+    var onPlanJourney: (@MainActor () -> Void)?
 
     private func checkThrow() throws {
         if let e = shouldThrow { throw e }
@@ -25,6 +27,7 @@ final class MockAPIClient: APIClientProtocol {
                      to: CLLocationCoordinate2D,
                      plan: RoutePlan) async throws -> Journey {
         planJourneyCalls.append((from: from, to: to, plan: plan))
+        if let onPlanJourney { await onPlanJourney() }
         if let error = errorsByPlan[plan] { throw error }
         try checkThrow()
         return journeysByPlan[plan] ?? journeyToReturn ?? makeJourney(plan: plan)
