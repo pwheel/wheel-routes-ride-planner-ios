@@ -10,7 +10,7 @@
 
 ## Finding 1: "Cycle Map" and "OSM Standard" look the same
 
-**Status:** ✅ Resolved by removal (direction 3), 2026-12-06. "Cycle Map" is removed from the app: the `.cycleMap` case, the bundled `WheelRoutesCycle.json`, `scripts/build_cycle_style.py`, `CycleStyleTests`, and the now-unused `MapLibreStyleSource.bundled` case. A saved `"cycleMap"` choice no longer decodes, so `MapView` falls back to `MapStyleOption.defaultOption` (CyclOSM); the test `cycleMapIsNoLongerOffered` pins this. Next step (not started): propose cycling data (`cycleway:*` lane tags, `route=bicycle` relations) upstream on hyperknot/openfreemap#93 / PR #134, and restore a cycle style once OpenFreeMap's tiles carry it. A self-built UK cycle overlay (direction 2) is the fallback.
+**Status:** ✅ Resolved by removal (direction 3), 2026-12-06. "Cycle Map" is removed from the app: the `.cycleMap` case, the bundled `WheelRoutesCycle.json`, `scripts/build_cycle_style.py`, `CycleStyleTests`, and the now-unused `MapLibreStyleSource.bundled` case. A saved `"cycleMap"` choice no longer decodes, so `MapView` falls back to `MapStyleOption.defaultOption` (CyclOSM); the test `cycleMapIsNoLongerOffered` pins this. Next step, tracked in GitHub #40 (not started): propose cycling data (`cycleway:*` lane tags, `route=bicycle` relations) upstream on hyperknot/openfreemap#93 / PR #134, and restore a cycle style once OpenFreeMap's tiles carry it. A self-built UK cycle overlay (direction 2) is the fallback.
 
 **Severity:** High. Cycle Map is the app's one cycling-specific style beyond CyclOSM. If a rider can't tell it apart from the general map, it has no reason to exist.
 
