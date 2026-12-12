@@ -42,7 +42,7 @@ Checked against `main` @ `22f25d0`.
 | Area | Today | Needed |
 |---|---|---|
 | Apple account | Free. `DEVELOPMENT_TEAM` is set, but to a free team | Paid membership |
-| Licence | GPL v3 notice naming CycleStreets Ltd, which is wrong | Paul's copyright, plus an App Store exception |
+| Licence | GPL v3 notice naming CycleStreets Ltd, which is wrong | MPL 2.0, with Paul's copyright |
 | API key | Dev and live files hold the same key. A missing or blank live key silently falls back to the dev file | Release builds always contain a real key (A6), shown to work on a phone (A7) |
 | Privacy | No policy, no in-app link, no app privacy manifest | All three |
 | Credits | Settings links to CycleStreets, OpenStreetMap and Photon, but not the map providers | Add OpenFreeMap, OpenMapTiles and CyclOSM credits, a routing credit, a safety notice and open-source licences |
@@ -67,22 +67,24 @@ Checked against `main` @ `22f25d0`.
 
 Owner key: **Paul** = only Paul can do it. **Code** = a change in this repo.
 
-### A1. Correct the licence — Code, after Paul confirms
+### A1. Change the licence to MPL 2.0 — Code
 
-**Precondition:** Paul confirms that no code or artwork was copied from the old CycleStreets Objective-C app. If anything was, stop: CycleStreets' permission is needed first.
+Paul chose the Mozilla Public License 2.0 over GPL v3. It keeps changes to the app's files open and needs no App Store exception.
+
+**Ownership, confirmed by Paul on 2026-12-12:** nothing was copied from the old CycleStreets Objective-C app, which is GPL. Its code was only read, to understand it and its API calls.
 
 Steps:
 
-1. Replace `LICENSE` with the full, unmodified GPL v3 text.
-2. Add a `NOTICE` file with `Copyright (C) 2026 Paul Wheeler`, the standard GPL v3 "or later" notice, and an additional permission under GPL v3 section 7 allowing distribution through Apple's App Store and TestFlight under their standard terms.
-3. Update the licence section of `README.md` to describe both.
+1. Replace `LICENSE` with the full, unmodified MPL 2.0 text.
+2. Add a `NOTICE` file with `Copyright (C) 2026 Paul Wheeler` and the standard MPL 2.0 notice. MPL allows this in place of a header in every source file.
+3. Update the licence section of `README.md`.
+4. Change the "GNU GPL License" link in Settings to MPL 2.0.
 
 Acceptance criteria:
 
-- [ ] Paul's confirmation about copied material is recorded in the pull request.
-- [ ] No current licence file or notice credits CycleStreets Ltd with the copyright. (Historical plans stay unchanged.)
-- [ ] GitHub detects the licence as GPL-3.0.
-- [ ] The App Store exception is in `NOTICE` and mentioned in `README.md`.
+- [ ] GitHub detects the licence as MPL-2.0.
+- [ ] Nothing current in the repo or app says GPL, or credits CycleStreets Ltd with the copyright. (Historical plans and designs stay unchanged.)
+- [ ] The Settings licence link opens the MPL 2.0 text.
 
 ### A2. Join the Apple Developer Program — Paul
 
@@ -134,7 +136,7 @@ Steps:
    - Map providers (Apple, OpenFreeMap, OpenStreetMap France) see the phone's IP address and the area being viewed.
    - How to ask a question or request deletion.
 2. Add an app `PrivacyInfo.xcprivacy`: no tracking, the `UserDefaults` required reason (`CA92.1`), and collected data matching C4.
-3. In Settings → About, add: Privacy Policy, "Routing by CycleStreets" (linked), map credits (OpenFreeMap, OpenMapTiles and CyclOSM, each linked, beside the existing OpenStreetMap and Photon links), Source code, the safety notice, and Open-source licences (MapLibre, swiftui-dsl, Ferrostar and their bundled dependencies). Point the existing licence link at the repo's licence.
+3. In Settings → About, add: Privacy Policy, "Routing by CycleStreets" (linked), map credits (OpenFreeMap, OpenMapTiles and CyclOSM, each linked, beside the existing OpenStreetMap and Photon links), Source code, the safety notice, and Open-source licences (MapLibre, swiftui-dsl, Ferrostar and their bundled dependencies). (The app's own licence link is changed in A1.)
 4. Show the safety notice once, before the first navigation session: routes are followed at your own risk; obey signs and road conditions. Start continues only after the rider accepts.
 5. Set `ITSAppUsesNonExemptEncryption` to `NO`. The app only uses HTTPS.
 6. Show map attribution on the navigation screen, clear of Ferrostar's banners and buttons.
@@ -306,7 +308,7 @@ A1 to A6 can start in any order. Start A2 first, because it involves waiting. A7
 | Risk | Response |
 |---|---|
 | "Wheel Routes" is taken | Found at A7; choose a new name before inviting friends |
-| Material from the old app turns up | Stop at A1; ask CycleStreets or replace it |
+| Material from the old app turns up, despite A1's confirmation | Replace it, or ask CycleStreets, before the next release |
 | Photon throttles or goes away | Accepted for 1.0; search must show a clear error (C2) |
 | The key is extracted from the app | Can't be fully prevented without a server. Ask CycleStreets for a new key and ship an update |
 | Apple's rules change before Stage C | Recheck Apple's upcoming requirements at the start of C1 |
@@ -315,12 +317,11 @@ A1 to A6 can start in any order. Start A2 first, because it involves waiting. A7
 
 1. **iPhone only for 1.0.** It avoids iPad testing and screenshots. iPad support can be added later, but is hard to withdraw once released.
 2. **Keep iOS 26.5 as the minimum.** Lower it only if a friend's phone can't update.
-3. **Keep GPL v3, with an App Store exception.** The repo is already public under the GPL.
-4. **Enroll as an Individual.** It's simplest, but shows Paul's legal name as the seller.
-5. **Host the privacy policy and support on GitHub.** No website needed, and no personal email published.
-6. **Silence from a service counts as "no" after 14 days.**
-7. **One key for dev and live is fine,** because both are the same app.
-8. **Errors must appear within 15 seconds.** The system default is 60, which feels like a hang.
+3. **Enroll as an Individual.** It's simplest, but shows Paul's legal name as the seller.
+4. **Host the privacy policy and support on GitHub.** No website needed, and no personal email published.
+5. **Silence from a service counts as "no" after 14 days.**
+6. **One key for dev and live is fine,** because both are the same app.
+7. **Errors must appear within 15 seconds.** The system default is 60, which feels like a hang.
 
 ## Left to the builder
 
