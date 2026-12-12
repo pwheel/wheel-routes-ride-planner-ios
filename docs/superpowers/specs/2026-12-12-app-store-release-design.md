@@ -1,6 +1,6 @@
 # App Store Release — Design
 
-**Status:** Reviewed draft, awaiting Paul's approval
+**Status:** Approved by Paul, 2026-12-12
 **Date:** 2026-12-12
 **Scope:** Stage A (TestFlight) and Stage C (public App Store launch). Stage B (home screen, favourites and recents) appears only as a gate; it gets its own design.
 
