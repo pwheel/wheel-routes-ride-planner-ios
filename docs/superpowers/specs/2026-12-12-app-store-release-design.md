@@ -46,16 +46,16 @@ Checked against `main` @ `22f25d0`.
 | API key | Dev and live files hold the same key. A missing or blank live key silently falls back to the dev file | Release builds always contain a real key (A6), shown to work on a phone (A7) |
 | Privacy | No policy, no in-app link, no app privacy manifest | All three |
 | Credits | Settings links to CycleStreets, OpenStreetMap and Photon, but not the map providers | Add OpenFreeMap, OpenMapTiles and CyclOSM credits, a routing credit, a safety notice and open-source licences |
-| Rerouting | Automatic whenever the rider leaves the route | CycleStreets' agreement, or a manual version |
+| Rerouting | Automatic whenever the rider leaves the route | Manual, with a Re-plan button (A4) |
 | Devices | iPhone and iPad, iOS 26.5 or later | iPhone only (see Calls made) |
 | Map credits | Shown on the Map screen, but **missing during navigation**: Ferrostar's map hides MapLibre's attribution button | Shown on both |
-| Location prompt | Mentions only route start and end points | Also mentions navigation, the map and nearby search |
+| Location permission message (the text in iOS's "Allow Wheel Routes to use your location?" alert) | Mentions only route start and end points | Also mentions navigation, the map and nearby search |
 | Search privacy | Sends Photon the phone's exact position to rank results | Approximate position |
 | App icon | Present | Nothing |
 
 ## Constraints
 
-- **CycleStreets API** ([policy](https://www.cyclestreets.net/api/policy/)): free for free apps up to about 10,000 km/day of planned routes. Apps with "automated and regular re-planning during a route (i.e. a satnav-style application)" normally need a paid key; CycleStreets may waive this on request for low-volume use. Wheel Routes replans automatically when the rider leaves the route, so it probably falls under this rule. Requires an OpenStreetMap credit, a linked CycleStreets credit, and telling users they follow routes at their own risk.
+- **CycleStreets API** ([policy](https://www.cyclestreets.net/api/policy/)): free for free apps up to about 10,000 km/day of planned routes. Apps with "automated and regular re-planning during a route (i.e. a satnav-style application)" normally need a paid key; CycleStreets may waive this on request for low-volume use. Wheel Routes replans automatically when the rider leaves the route, so it probably falls under this rule today. A4 removes the automatic part. Requires an OpenStreetMap credit, a linked CycleStreets credit, and telling users they follow routes at their own risk.
 - **Photon**: project use is allowed; heavy use is throttled. No availability guarantee.
 - **OpenFreeMap**: commercial and app use allowed, no key. Attribution required. MapLibre supplies it, but only where its attribution button is visible. Its full credit is "OpenFreeMap © OpenMapTiles, Data from OpenStreetMap". Naming OpenFreeMap is optional under its terms; Paul wants it included.
 - **CyclOSM** (the app's default map): donation-funded tiles run by OpenStreetMap France under a fair-use policy. Suitable for friends; needs checking before a public launch.
@@ -98,23 +98,17 @@ Acceptance criteria:
 - [ ] `uk.slartibartfast.Wheel-Routes` is registered to the paid team.
 - [ ] A Release build signs and runs on Paul's iPhone.
 
-### A3. Ask CycleStreets about the app — Paul
+### A3. Check the CycleStreets key — Paul
 
-Send one message describing the app (free, no ads, initially a few friends, later public) and ask:
-
-1. The app replans automatically, but only when the rider leaves the route. Does the [re-planning rule](https://www.cyclestreets.net/api/policy/) apply, and if so, will you waive the paid key for low-volume use, now and after a public launch?
-2. Is the key registered for this app and its current name?
+Sign in to the CycleStreets API account and check that the key is registered for this app. Keys are specific to each application.
 
 Acceptance criteria:
 
-- [ ] A written reply is saved outside the repo, where it can be shown to Apple.
-- [ ] The outcome is applied before any friend is invited:
-  - **Yes:** no code change.
-  - **No, or no reply after 14 days:** do A4.
+- [ ] The key's registration matches Wheel Routes, or has been corrected.
 
-### A4. Manual rerouting — Code, only if A3 requires it
+### A4. Manual rerouting — Code
 
-Replace automatic replanning with an "Off route" banner and a **Re-plan** button. This is a one-way replacement, not a switchable setting. If CycleStreets agrees later, restoring automatic rerouting is a separate change.
+Replace automatic replanning with an "Off route" banner and a **Re-plan** button. Paul chose this so the app stays outside CycleStreets' rule on automated re-planning, with no need to ask for a waiver. It is a one-way replacement, not a switchable setting.
 
 - **While off route:** guidance stays on the original route, so the rider can rejoin it.
 - **After a tap:** the button is disabled until the request finishes. One tap makes one request.
@@ -145,7 +139,7 @@ Steps:
 5. Set `ITSAppUsesNonExemptEncryption` to `NO`. The app only uses HTTPS.
 6. Show map attribution on the navigation screen, clear of Ferrostar's banners and buttons.
 7. Round the position sent to Photon to two decimal places (about 1 km). That is enough to rank nearby results.
-8. Reword the location prompt to cover planning routes, showing position on the map, navigation and nearby search results.
+8. Reword the location permission message (`NSLocationWhenInUseUsageDescription`, shown in iOS's permission alert, not in the search bar) to cover planning routes, showing position on the map, navigation and nearby search results.
 
 Acceptance criteria:
 
@@ -154,7 +148,7 @@ Acceptance criteria:
 - [ ] The safety notice appears before the first navigation session, not after it's accepted, and is always available in Settings (acceptance logic unit tested).
 - [ ] The built app contains the manifest. (Apple checks its contents at upload; see A7.)
 - [ ] Photon requests never contain a position more precise than two decimal places (unit tested).
-- [ ] The location prompt covers every use of location in the app.
+- [ ] The location permission message covers every use of location in the app.
 - [ ] Attribution can be reached on every OSM map style, in portrait and landscape, including navigation. OSM Standard credits OpenFreeMap, OpenMapTiles and OpenStreetMap; CyclOSM credits CyclOSM, OpenStreetMap France and OpenStreetMap.
 - [ ] `docs/SPEC.md` covers the Settings and navigation changes.
 
@@ -188,12 +182,12 @@ Acceptance criteria:
 
 - [ ] The build finishes processing with no unresolved warning emails from Apple, including any about the privacy manifest.
 - [ ] Installed from TestFlight on Paul's iPhone, all of these work: search, current location, planning all three route types, saving and reloading a route and a location, GPX export, and every map style.
-- [ ] One real ride is navigated from start to arrival, with voice, and includes leaving the route on purpose.
+- [ ] One real ride is navigated from start to arrival, with voice, and includes leaving the route on purpose and tapping Re-plan.
 - [ ] No crashes on that ride. Any blocking problem is fixed and retested.
 
 ### A8. Invite friends — Paul
 
-**Depends on:** A1–A7, including the A3 outcome.
+**Depends on:** A1–A7.
 
 Steps:
 
@@ -207,7 +201,7 @@ Acceptance criteria:
 - [ ] At least one friend installs from the link without help and plans a route.
 - [ ] The build's expiry date is in Paul's calendar, with a reminder 14 days before.
 
-**Stage A is done when** every A criterion is met (A4 only if it applied).
+**Stage A is done when** every A criterion is met.
 
 ---
 
@@ -230,7 +224,7 @@ Acceptance criteria for the gate:
 
 Steps:
 
-1. Confirm A3's answer covers a public launch.
+1. Recheck the CycleStreets policy, and that expected use fits its free allowance.
 2. Ask OpenStreetMap France whether CyclOSM can be the default map in a public app, including during navigation.
 3. If the answer is no, or there's no reply after 14 days, make OSM Standard (OpenFreeMap) the default. Navigation started from an Apple map style must switch too: it is hard-coded to CyclOSM today, separately from the default. If the answer rules out any use, remove CyclOSM.
 
@@ -299,18 +293,18 @@ Acceptance criteria:
 ```
 A1 licence ─────────────┐
 A2 membership ──────────┤
-A3 ask CycleStreets ─A4?┼─ A7 upload + ride ─ A8 friends ─ Stage B ─ C1 ─ C2 ─ C3/C4 ─ C5
+A3 check key ───────────┤
+A4 manual rerouting ────┼─ A7 upload + ride ─ A8 friends ─ Stage B ─ C1 ─ C2 ─ C3/C4 ─ C5
 A5 privacy + notices ───┤
 A6 release build ───────┘
 ```
 
-A1, A2, A3, A5 and A6 can start in any order. Start A2 and A3 first, because they involve waiting. A7 doesn't have to wait for A3's reply; A8 does. If A4 is needed, upload a new build and repeat the A7 ride before A8.
+A1 to A6 can start in any order. Start A2 first, because it involves waiting. A7 needs all of them.
 
 ## Risks
 
 | Risk | Response |
 |---|---|
-| CycleStreets refuses automatic rerouting | A4 |
 | "Wheel Routes" is taken | Found at A7; choose a new name before inviting friends |
 | Material from the old app turns up | Stop at A1; ask CycleStreets or replace it |
 | Photon throttles or goes away | Accepted for 1.0; search must show a clear error (C2) |
@@ -328,8 +322,7 @@ A1, A2, A3, A5 and A6 can start in any order. Start A2 and A3 first, because the
 7. **One key for dev and live is fine,** because both are the same app.
 
 8. **Photon gets an approximate position,** rather than a policy that admits to sending the exact one.
-9. **Manual rerouting, if needed, is a one-way replacement.** A switch would add code for a case that may never arise.
-10. **Errors must appear within 15 seconds.** The system default is 60, which feels like a hang.
+9. **Errors must appear within 15 seconds.** The system default is 60, which feels like a hang.
 
 ## Left to the builder
 
