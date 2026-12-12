@@ -138,7 +138,7 @@ Steps:
 4. Show the safety notice once, before the first navigation session: routes are followed at your own risk; obey signs and road conditions. Start continues only after the rider accepts.
 5. Set `ITSAppUsesNonExemptEncryption` to `NO`. The app only uses HTTPS.
 6. Show map attribution on the navigation screen, clear of Ferrostar's banners and buttons.
-7. Round the position sent to Photon to two decimal places (about 1 km). That is enough to rank nearby results.
+7. Round the position sent to Photon to two decimal places (about 1 km). That is enough to rank nearby results. Paul chose this over sending the exact position.
 8. Reword the location permission message (`NSLocationWhenInUseUsageDescription`, shown in iOS's permission alert, not in the search bar) to cover planning routes, showing position on the map, navigation and nearby search results.
 
 Acceptance criteria:
@@ -320,9 +320,7 @@ A1 to A6 can start in any order. Start A2 first, because it involves waiting. A7
 5. **Host the privacy policy and support on GitHub.** No website needed, and no personal email published.
 6. **Silence from a service counts as "no" after 14 days.**
 7. **One key for dev and live is fine,** because both are the same app.
-
-8. **Photon gets an approximate position,** rather than a policy that admits to sending the exact one.
-9. **Errors must appear within 15 seconds.** The system default is 60, which feels like a hang.
+8. **Errors must appear within 15 seconds.** The system default is 60, which feels like a hang.
 
 ## Left to the builder
 
