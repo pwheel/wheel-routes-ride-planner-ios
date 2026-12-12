@@ -10,6 +10,8 @@
 
 SwiftUI iOS app for planning cycle routes using the CycleStreets API (journey planning, geocoding, GPX export) and saving routes/locations locally. No user accounts — the app uses a single bundled API key.
 
+iPhone only (`TARGETED_DEVICE_FAMILY = 1`), with iOS 26.5 as the minimum.
+
 ## Architecture
 
 - SwiftUI + MVVM. `@Observable @MainActor final class ...ViewModel` per feature; views hold `@State private var vm: ...ViewModel`.
