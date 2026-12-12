@@ -45,7 +45,7 @@ Checked against `main` @ `22f25d0`.
 | Licence | GPL v3 notice naming CycleStreets Ltd, which is wrong | Paul's copyright, plus an App Store exception |
 | API key | Dev and live files hold the same key. A missing or blank live key silently falls back to the dev file | Release builds always contain a real key (A6), shown to work on a phone (A7) |
 | Privacy | No policy, no in-app link, no app privacy manifest | All three |
-| Credits | Settings links to CycleStreets, OpenStreetMap and Photon | Add a routing credit, a safety notice and open-source licences |
+| Credits | Settings links to CycleStreets, OpenStreetMap and Photon, but not the map providers | Add OpenFreeMap, OpenMapTiles and CyclOSM credits, a routing credit, a safety notice and open-source licences |
 | Rerouting | Automatic whenever the rider leaves the route | CycleStreets' agreement, or a manual version |
 | Devices | iPhone and iPad, iOS 26.5 or later | iPhone only (see Calls made) |
 | Map credits | Shown on the Map screen, but **missing during navigation**: Ferrostar's map hides MapLibre's attribution button | Shown on both |
@@ -55,9 +55,9 @@ Checked against `main` @ `22f25d0`.
 
 ## Constraints
 
-- **CycleStreets API** ([policy](https://www.cyclestreets.net/api/policy/)): free for free apps up to about 10,000 km/day of planned routes. Apps that replan automatically mid-route "normally require" a paid key, which may be waived for low volume. Requires an OpenStreetMap credit, a linked CycleStreets credit, and telling users they follow routes at their own risk.
+- **CycleStreets API** ([policy](https://www.cyclestreets.net/api/policy/)): free for free apps up to about 10,000 km/day of planned routes. Apps with "automated and regular re-planning during a route (i.e. a satnav-style application)" normally need a paid key; CycleStreets may waive this on request for low-volume use. Wheel Routes replans automatically when the rider leaves the route, so it probably falls under this rule. Requires an OpenStreetMap credit, a linked CycleStreets credit, and telling users they follow routes at their own risk.
 - **Photon**: project use is allowed; heavy use is throttled. No availability guarantee.
-- **OpenFreeMap**: commercial and app use allowed, no key. Attribution required. MapLibre supplies it, but only where its attribution button is visible.
+- **OpenFreeMap**: commercial and app use allowed, no key. Attribution required. MapLibre supplies it, but only where its attribution button is visible. Its full credit is "OpenFreeMap © OpenMapTiles, Data from OpenStreetMap". Naming OpenFreeMap is optional under its terms; Paul wants it included.
 - **CyclOSM** (the app's default map): donation-funded tiles run by OpenStreetMap France under a fair-use policy. Suitable for friends; needs checking before a public launch.
 - **Apple:** guideline 5.1.1 needs a privacy policy linked in App Store Connect and in the app. Guideline 5.2.2 needs proof of permission for third-party services if asked. Uploads need Xcode 26 and the iOS 26 SDK or later.
 
@@ -102,7 +102,7 @@ Acceptance criteria:
 
 Send one message describing the app (free, no ads, initially a few friends, later public) and ask:
 
-1. Is automatic rerouting during navigation allowed on the current free key, now and after a public launch?
+1. The app replans automatically, but only when the rider leaves the route. Does the [re-planning rule](https://www.cyclestreets.net/api/policy/) apply, and if so, will you waive the paid key for low-volume use, now and after a public launch?
 2. Is the key registered for this app and its current name?
 
 Acceptance criteria:
@@ -140,7 +140,7 @@ Steps:
    - Map providers (Apple, OpenFreeMap, OpenStreetMap France) see the phone's IP address and the area being viewed.
    - How to ask a question or request deletion.
 2. Add an app `PrivacyInfo.xcprivacy`: no tracking, the `UserDefaults` required reason (`CA92.1`), and collected data matching C4.
-3. In Settings → About, add: Privacy Policy, "Routing by CycleStreets" (linked), Source code, the safety notice, and Open-source licences (MapLibre, swiftui-dsl, Ferrostar and their bundled dependencies). Point the existing licence link at the repo's licence.
+3. In Settings → About, add: Privacy Policy, "Routing by CycleStreets" (linked), map credits (OpenFreeMap, OpenMapTiles and CyclOSM, each linked, beside the existing OpenStreetMap and Photon links), Source code, the safety notice, and Open-source licences (MapLibre, swiftui-dsl, Ferrostar and their bundled dependencies). Point the existing licence link at the repo's licence.
 4. Show the safety notice once, before the first navigation session: routes are followed at your own risk; obey signs and road conditions. Start continues only after the rider accepts.
 5. Set `ITSAppUsesNonExemptEncryption` to `NO`. The app only uses HTTPS.
 6. Show map attribution on the navigation screen, clear of Ferrostar's banners and buttons.
@@ -155,7 +155,7 @@ Acceptance criteria:
 - [ ] The built app contains the manifest. (Apple checks its contents at upload; see A7.)
 - [ ] Photon requests never contain a position more precise than two decimal places (unit tested).
 - [ ] The location prompt covers every use of location in the app.
-- [ ] OpenStreetMap attribution is visible on every OSM map style, in portrait and landscape, including navigation.
+- [ ] Attribution can be reached on every OSM map style, in portrait and landscape, including navigation. OSM Standard credits OpenFreeMap, OpenMapTiles and OpenStreetMap; CyclOSM credits CyclOSM, OpenStreetMap France and OpenStreetMap.
 - [ ] `docs/SPEC.md` covers the Settings and navigation changes.
 
 ### A6. Make the release build safe — Code
@@ -257,7 +257,7 @@ Acceptance criteria:
 
 - [ ] Text and screenshots show only features in the submitted build.
 - [ ] Screenshots meet Apple's required iPhone sizes on the day of submission.
-- [ ] The listing credits CycleStreets and OpenStreetMap and doesn't suggest either endorses the app.
+- [ ] The listing credits CycleStreets, OpenStreetMap and OpenFreeMap, and doesn't suggest that any of them endorses the app.
 - [ ] Paul has approved the final text.
 
 ### C4. Declarations — Paul
