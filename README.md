@@ -27,6 +27,8 @@ No user account is required — the app works entirely off a single API key.
    ```
 3. Build and run.
 
+Release builds need a separate key file. See [`docs/RELEASING.md`](docs/RELEASING.md).
+
 ## Testing
 
 ```
