@@ -100,13 +100,9 @@ Acceptance criteria:
 - [ ] `uk.slartibartfast.Wheel-Routes` is registered to the paid team.
 - [ ] A Release build signs and runs on Paul's iPhone.
 
-### A3. Check the CycleStreets key — Paul
+### A3. CycleStreets API key — Done, no action
 
-Sign in to the CycleStreets API account and check that the key is registered for this app. Keys are specific to each application.
-
-Acceptance criteria:
-
-- [ ] The key's registration matches Wheel Routes, or has been corrected.
+Paul contacted CycleStreets, who explicitly granted an API key for this app. That grant is the evidence of permission if Apple asks for it (guideline 5.2.2).
 
 ### A4. Manual rerouting — Code
 
@@ -295,13 +291,12 @@ Acceptance criteria:
 ```
 A1 licence ─────────────┐
 A2 membership ──────────┤
-A3 check key ───────────┤
 A4 manual rerouting ────┼─ A7 upload + ride ─ A8 friends ─ Stage B ─ C1 ─ C2 ─ C3/C4 ─ C5
 A5 privacy + notices ───┤
 A6 release build ───────┘
 ```
 
-A1 to A6 can start in any order. Start A2 first, because it involves waiting. A7 needs all of them.
+A3 is already done. The other steps from A1 to A6 can start in any order. Start A2 first, because it involves waiting. A7 needs all of them.
 
 ## Risks
 
