@@ -41,4 +41,4 @@ SwiftUI + MVVM (`@Observable` view models). See [`docs/SPEC.md`](docs/SPEC.md) f
 
 ## License
 
-[GPL v3](LICENSE)
+Copyright (C) 2026 Paul Wheeler. Licensed under the [Mozilla Public License 2.0](LICENSE); see [`NOTICE`](NOTICE).
