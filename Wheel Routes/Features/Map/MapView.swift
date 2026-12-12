@@ -60,10 +60,10 @@ struct MapView: View {
     /// `MapCameraPosition` binding has no in-place "just zero the heading" API.
     @State private var lastAppleCamera: MapCamera?
     @AppStorage("mapStyle") private var mapStyleRawValue = MapStyleOption.defaultOption.rawValue
-    @Environment(\.thunderforestAPIKey) private var thunderforestAPIKey
 
-    /// Style-JSON file URLs, written once per style (not on every `body` evaluation) by
-    /// `updateOSMStyleCacheIfNeeded()`, keyed by the style they were generated for.
+    /// MapLibre style URLs, resolved once per style (not on every `body` evaluation) by
+    /// `updateOSMStyleCacheIfNeeded()`, keyed by style: a remote URL or a generated style-JSON
+    /// temp file.
     @State private var osmStyleURLCache: [MapStyleOption: URL] = [:]
 
     /// Shared base image for the OSM path's start/end waypoint symbols — hoisted to a static
@@ -177,14 +177,14 @@ struct MapView: View {
         }
     }
 
-    /// Writes this style's MapLibre style-JSON to disk once per style change (not on every
-    /// `body` evaluation) and caches its URL, driven by `.task(id: selectedMapStyle)` in `body`.
-    /// A no-op for Apple styles or once the current style is already cached.
+    /// Resolves this style's MapLibre style URL once per style change (not on every `body`
+    /// evaluation) and caches it, driven by `.task(id: selectedMapStyle)` in `body`. Generated
+    /// styles are written to disk here. A no-op for Apple styles or once the style is cached.
     private func updateOSMStyleCacheIfNeeded() {
-        guard !selectedMapStyle.isApple, osmStyleURLCache[selectedMapStyle] == nil,
-              let document = selectedMapStyle.mapLibreStyleDocument(thunderforestKey: thunderforestAPIKey)
+        guard osmStyleURLCache[selectedMapStyle] == nil,
+              let source = selectedMapStyle.mapLibreStyleSource
         else { return }
-        osmStyleURLCache[selectedMapStyle] = try? document.writeToTemporaryFile(named: selectedMapStyle.rawValue)
+        osmStyleURLCache[selectedMapStyle] = try? source.resolveURL(temporaryFileName: selectedMapStyle.rawValue)
     }
 
     /// True once the map has been rotated away from north by more than a hair — gates
@@ -402,8 +402,9 @@ struct MapView: View {
         } else if let styleURL = osmStyleURLCache[selectedMapStyle] {
             osmMap(styleURL: styleURL)
         } else {
-            // The style JSON hasn't been written yet (or failed to write) — degrade to Apple's
-            // standard style rather than pointing MapLibre at a guaranteed-nonexistent file.
+            // The style URL hasn't been resolved yet (or failed: a generated file that couldn't
+            // be written) — degrade to Apple's standard style rather
+            // than pointing MapLibre at a guaranteed-nonexistent file.
             // `.task(id: selectedMapStyle)` below populates the cache, which re-evaluates this
             // view and switches to `osmMap` as soon as it lands.
             appleMap(style: .standard)
@@ -524,7 +525,7 @@ struct MapView: View {
             }
         }
         // Move MapLibre's attribution control out from under the new bottom-right layers button
-        // (which the ODbL/Thunderforest ToS-required attribution must stay visible/tappable
+        // (which the ODbL/OpenFreeMap-required attribution must stay visible/tappable
         // under). Only needed here — Apple's own `Map` has no competing attribution control.
         // No `CompassView()` here (unlike this file's history) — it's pinned to the map's
         // top-trailing corner, which sits directly under `searchBar`'s opaque background in this
@@ -682,7 +683,7 @@ struct MapView: View {
         }
         .accessibilityLabel("Map style")
         .sheet(isPresented: $isPresentingMapStyleSheet) {
-            MapStyleSheet(selection: mapStyleBinding, thunderforestAPIKey: thunderforestAPIKey)
+            MapStyleSheet(selection: mapStyleBinding)
         }
     }
 
@@ -725,12 +726,11 @@ struct MapView: View {
     }
 
     /// Navigation always renders with MapLibre, so Apple styles fall back to
-    /// `MapStyleOption.navigationStyle`. The file is written under its own name so it never
-    /// clobbers `osmStyleURLCache`'s files.
+    /// `MapStyleOption.navigationStyle`. A generated style is written under its own name so it
+    /// never clobbers `osmStyleURLCache`'s files.
     private func navigationStyleURL() -> URL? {
         let style = selectedMapStyle.navigationStyle
-        return try? style.mapLibreStyleDocument(thunderforestKey: thunderforestAPIKey)?
-            .writeToTemporaryFile(named: "navigation-\(style.rawValue)")
+        return try? style.mapLibreStyleSource?.resolveURL(temporaryFileName: "navigation-\(style.rawValue)")
     }
 
     /// Fetches the current location via `MapViewModel` first (so a
