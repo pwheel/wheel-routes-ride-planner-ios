@@ -112,6 +112,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5BCAB5AF2FF461BE0070DF6C /* Build configuration list for PBXNativeTarget "Wheel Routes" */;
 			buildPhases = (
+				5BA6C001301800000000A001 /* Check release API key */,
 				5BCAB58A2FF461BD0070DF6C /* Sources */,
 				5BCAB58B2FF461BD0070DF6C /* Frameworks */,
 				5BCAB58C2FF461BD0070DF6C /* Resources */,
@@ -252,6 +253,31 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5BA6C001301800000000A001 /* Check release API key */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/check-release-api-key.sh",
+				"$(SRCROOT)/Wheel Routes/Resources/APIKey_live.txt",
+			);
+			name = "Check release API key";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"${SRCROOT}/scripts/check-release-api-key.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5BCAB58A2FF461BD0070DF6C /* Sources */ = {
@@ -455,6 +481,7 @@
 				CYCLESTREETS_APIKEY_FILE = APIKey_live;
 				DEVELOPMENT_TEAM = M3FCVZWW33;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = APIKey_dev.txt;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Wheel Routes.xcodeproj/APIKeyInfo.plist";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Wheel Routes uses your location to plan routes starting from or ending at where you are.";
