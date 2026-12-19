@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(\.locationSearchProvider) private var locationSearchProvider
     @State private var selectedTab: Tab = .map
     @State private var pendingMapJourney: Journey?
+    @State private var favourites = SavedRoutesViewModel()
     @State private var pendingPlaceSelection: PendingPlaceSelection?
 
     enum Tab { case map, saved, settings }
@@ -21,9 +22,13 @@ struct RootView: View {
             NavigationStack {
                 List {
                     NavigationLink("Saved Routes") {
-                        SavedRoutesView(apiClient: apiClient) { journey in
-                            pendingMapJourney = journey
-                            selectedTab = .map
+                        SavedRoutesView(favourites: favourites) { route in
+                            Task {
+                                guard let journey = try? await apiClient.reloadJourney(
+                                    itineraryID: route.journeyID, plan: route.plan) else { return }
+                                pendingMapJourney = journey
+                                selectedTab = .map
+                            }
                         }
                     }
                     NavigationLink("Saved Locations") {

@@ -4,26 +4,45 @@ import Observation
 @Observable
 @MainActor
 final class SavedRoutesViewModel {
+    /// Newest `savedAt` first.
     var routes: [SavedRoute] = []
-    var errorMessage: String?
-    var isLoading = false
-    var loadedJourney: Journey?
 
     private let store: RouteStore
-    private let apiClient: any APIClientProtocol
 
-    init(store: RouteStore = RouteStore(), apiClient: any APIClientProtocol) {
+    init(store: RouteStore = RouteStore()) {
         self.store = store
-        self.apiClient = apiClient
     }
+
+    /// The favourites shown on the home screen.
+    var homeRoutes: [SavedRoute] { Array(routes.prefix(3)) }
 
     func load() {
-        routes = (try? store.loadAll()) ?? []
+        routes = ((try? store.loadAll()) ?? []).sorted { $0.savedAt > $1.savedAt }
     }
 
-    func save(journey: Journey, name: String? = nil) {
-        let route = journey.asSavedRoute(name: name)
+    @discardableResult
+    func save(journey: Journey, name: String, startName: String?, endName: String?) -> SavedRoute {
+        let route = journey.asSavedRoute(name: name, startName: startName, endName: endName)
         try? store.save(route)
+        load()
+        return route
+    }
+
+    func favourite(matching journey: Journey) -> SavedRoute? {
+        routes.first { $0.journeyID == journey.number && $0.plan == journey.plan }
+    }
+
+    func rename(_ route: SavedRoute, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var updated = route
+        updated.name = trimmed
+        try? store.save(updated)
+        load()
+    }
+
+    func delete(_ route: SavedRoute) {
+        try? store.delete(id: route.id)
         load()
     }
 
@@ -32,14 +51,7 @@ final class SavedRoutesViewModel {
         load()
     }
 
-    func reload(route: SavedRoute) async {
-        isLoading = true
-        errorMessage = nil
-        do {
-            loadedJourney = try await apiClient.reloadJourney(itineraryID: route.journeyID, plan: route.plan)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-        isLoading = false
+    static func defaultName(startName: String?, endName: String) -> String {
+        TripNaming.title(startName: startName, endName: endName)
     }
 }

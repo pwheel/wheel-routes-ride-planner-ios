@@ -17,7 +17,7 @@ struct ItineraryView: View {
     init(journey: Journey, apiClient: any APIClientProtocol) {
         self.journey = journey
         self.apiClient = apiClient
-        _savedRoutesVM = State(initialValue: SavedRoutesViewModel(apiClient: apiClient))
+        _savedRoutesVM = State(initialValue: SavedRoutesViewModel())
     }
 
     private var vm: ItineraryViewModel {
@@ -66,7 +66,8 @@ struct ItineraryView: View {
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 let trimmed = routeName.trimmingCharacters(in: .whitespacesAndNewlines)
-                savedRoutesVM.save(journey: journey, name: trimmed.isEmpty ? nil : trimmed)
+                savedRoutesVM.save(journey: journey, name: trimmed.isEmpty ? "Route \(journey.number)" : trimmed,
+                                   startName: nil, endName: nil)
                 isPresentingSavedConfirmation = true
             }
         } message: {
