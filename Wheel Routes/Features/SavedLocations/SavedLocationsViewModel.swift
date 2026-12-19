@@ -65,10 +65,11 @@ final class SavedLocationsViewModel {
         load()
     }
 
+    /// Renames the stored place with `location`'s id, so a stale copy (say, one captured before
+    /// `setLabel`) can't overwrite newer fields.
     func rename(_ location: SavedLocation, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        var updated = location
+        guard !trimmed.isEmpty, var updated = locations.first(where: { $0.id == location.id }) else { return }
         updated.name = trimmed
         try? store.save(updated)
         load()

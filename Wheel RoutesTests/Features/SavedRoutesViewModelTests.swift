@@ -59,6 +59,19 @@ final class SavedRoutesViewModelTests {
         #expect(reloaded.routes.first?.name == "Commute")
     }
 
+    @Test func renamingStaleCopyKeepsNewerFields() throws {
+        let stale = vm.save(journey: client.makeJourney(id: 1), name: "A", startName: nil, endName: nil)
+        var newer = stale
+        newer.startName = "Station"
+        newer.endName = "Cafe"
+        try store.save(newer)
+        vm.load()
+        vm.rename(stale, to: "Commute")
+        #expect(vm.routes.first?.name == "Commute")
+        #expect(vm.routes.first?.startName == "Station")
+        #expect(vm.routes.first?.endName == "Cafe")
+    }
+
     @Test func renameToBlankIsIgnored() {
         let saved = vm.save(journey: client.makeJourney(id: 1), name: "A", startName: nil, endName: nil)
         vm.rename(saved, to: "   ")

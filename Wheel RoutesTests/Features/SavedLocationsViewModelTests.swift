@@ -67,6 +67,14 @@ final class SavedLocationsViewModelTests {
         #expect(reloaded.locations.first?.name == "Renamed")
     }
 
+    @Test func renamingStaleCopyKeepsLabel() {
+        let stale = vm.save(name: "Flat", coordinate: a)
+        vm.setLabel(.home, name: "Flat", coordinate: a)
+        vm.rename(stale, to: "My flat")
+        #expect(vm.home?.name == "My flat")
+        #expect(vm.locations.count == 1)
+    }
+
     @Test func labelSurvivesReload() {
         vm.setLabel(.work, name: "Office", coordinate: b)
         let reloaded = SavedLocationsViewModel(store: store)

@@ -32,10 +32,10 @@ final class SavedRoutesViewModel {
         routes.first { $0.journeyID == journey.number && $0.plan == journey.plan }
     }
 
+    /// Renames the stored favourite with `route`'s id, so a stale copy can't overwrite newer fields.
     func rename(_ route: SavedRoute, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        var updated = route
+        guard !trimmed.isEmpty, var updated = routes.first(where: { $0.id == route.id }) else { return }
         updated.name = trimmed
         try? store.save(updated)
         load()
