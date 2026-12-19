@@ -11,8 +11,8 @@ Wheel Routes is a free iPhone app for planning cycle routes and following them w
 
 ## What stays on your phone
 
-- **Saved routes:** a name, the route type, its distance and time, and the CycleStreets route number used to reload it.
-- **Saved locations:** the name you give each one and its position.
+- **Saved routes:** a name, the names of its start and end if they were known, the route type, its distance and time, and the CycleStreets route number used to reload it.
+- **Saved locations:** the name you give each one, its position, and whether you marked it as Home or Work.
 - **Settings:** your default route type, units, chosen map style, whether navigation voice is muted, and whether you've accepted the safety notice.
 - **Map tiles:** the map library keeps recently viewed map images on the phone so they load faster.
 
