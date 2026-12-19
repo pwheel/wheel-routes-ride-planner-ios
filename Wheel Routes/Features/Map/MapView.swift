@@ -25,6 +25,9 @@ struct MapView: View {
     @Binding var pendingPlaceSelection: PendingPlaceSelection?
     @State private var searchText = ""
     @State private var selectingFor: WaypointRole = .from
+    /// Interim (Stage B Task 7 replaces this UI): a From pick made before any trip exists, used as
+    /// the start once a To pick plans the trip. `nil` = from the current location.
+    @State private var pendingStart: Place?
     @FocusState private var isSearchFieldFocused: Bool
     @State private var savedLocationsVM = SavedLocationsViewModel()
     @State private var isPresentingLocationSavedConfirmation = false
@@ -69,7 +72,7 @@ struct MapView: View {
     init(apiClient: any APIClientProtocol, locationService: any LocationServiceProtocol, locationSearchProvider: any LocationSearchProviding, pendingJourney: Binding<Journey?>, pendingPlaceSelection: Binding<PendingPlaceSelection?>) {
         let storedRawValue = UserDefaults.standard.string(forKey: "defaultRoutePlan") ?? RoutePlan.balanced.rawValue
         let initialPlan = RoutePlan(rawValue: storedRawValue) ?? .balanced
-        _vm = State(initialValue: MapViewModel(apiClient: apiClient, locationService: locationService, searchProvider: locationSearchProvider, initialSelectedPlan: initialPlan))
+        _vm = State(initialValue: MapViewModel(apiClient: apiClient, locationService: locationService, searchProvider: locationSearchProvider, initialSelectedPlan: initialPlan, recentTrips: RecentTripsViewModel()))
         _pendingJourney = pendingJourney
         _pendingPlaceSelection = pendingPlaceSelection
     }
@@ -240,6 +243,7 @@ struct MapView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Clear") {
                         vm.clearRoute()
+                        pendingStart = nil
                         selectingFor = .from
                     }
                 }
@@ -338,10 +342,7 @@ struct MapView: View {
                 ))
             }
             Task {
-                await vm.selectPlace(selection.place, as: selection.role)
-                if vm.fromPlace != nil && vm.toPlace != nil {
-                    isSearchFieldFocused = false
-                }
+                await apply(selection.place, as: selection.role)
                 pendingPlaceSelection = nil
             }
         }
@@ -548,27 +549,14 @@ struct MapView: View {
         .padding(.horizontal)
     }
 
-    /// True when the *other* waypoint (not the one `selectingFor` is about
-    /// to fill) is already the synthesized "Current Location" place —
-    /// routing from/to the same point never makes sense, so the row is
-    /// hidden rather than left tappable into a no-op-looking result.
-    private var otherWaypointIsCurrentLocation: Bool {
-        let other = selectingFor == .from ? vm.toPlace : vm.fromPlace
-        return other?.isCurrentLocation ?? false
-    }
-
-    /// Gates the "Current Location" row: hidden once the user starts
-    /// typing (they're searching by name at that point, not picking a
-    /// preset — a future "Saved Locations" preset row should follow the
-    /// same `searchText.isEmpty` gating) or once the other waypoint is
-    /// already Current Location (see `otherWaypointIsCurrentLocation`).
+    /// Gates the "Current Location" row: hidden once the user starts typing, and for the To
+    /// role, since trips no longer end at the current location. Interim until Stage B Task 7.
     private var isShowingCurrentLocationRow: Bool {
-        searchText.isEmpty && !otherWaypointIsCurrentLocation
+        searchText.isEmpty && selectingFor == .from
     }
 
-    /// True when `resultsList` has nothing to show — e.g. the other
-    /// waypoint is already Current Location and the user hasn't typed
-    /// anything yet — so the card can be omitted entirely rather than
+    /// True when `resultsList` has nothing to show — e.g. the To role is
+    /// selected and the user hasn't typed anything yet — so the card can be omitted entirely rather than
     /// rendering as an empty floating rounded box.
     private var resultsListIsEmpty: Bool {
         !isShowingCurrentLocationRow && vm.searchResults.isEmpty
@@ -658,42 +646,35 @@ struct MapView: View {
                 span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
             ))
         }
-        Task {
-            await vm.selectPlace(place, as: role)
-            if vm.fromPlace != nil && vm.toPlace != nil {
-                isSearchFieldFocused = false
+        Task { await apply(place, as: role) }
+    }
+
+    /// Interim mapping of the old From/To picker onto the trip API (Stage B Task 7 replaces it).
+    /// From: the pending start before a trip exists, otherwise a new start. To: plans the trip
+    /// from any pending start, otherwise changes the destination.
+    private func apply(_ place: Place, as role: WaypointRole) async {
+        switch role {
+        case .from:
+            if vm.hasTrip { await vm.changeStart(to: place) } else { pendingStart = place }
+        case .to:
+            if vm.hasTrip {
+                await vm.changeDestination(to: place)
+            } else {
+                await vm.planTrip(to: place, from: pendingStart)
             }
+            isSearchFieldFocused = false
         }
     }
 
+    /// Interim: "Current Location" with the From role means the trip starts here.
     private func useCurrentLocation() {
-        // The loading overlay is a bare `ProgressView` that doesn't block hit
-        // testing, so this row stays tappable during a fetch that can take
-        // seconds. A second trigger would strand the first one's continuation,
-        // so ignore repeat taps while one is already in flight.
         guard !vm.isLoading else { return }
         searchText = ""
         vm.searchResults = []
-        let role = selectingFor
-        Task {
-            // Unlike `selectPlace`, this can fail (permission denied, no fix).
-            // Advance the picker and recenter only once a place actually came
-            // back — flipping From→To up front would silently retarget the
-            // user's retry after they fix permissions in Settings.
-            guard let place = await vm.useCurrentLocation(as: role) else { return }
-            if role == .from { selectingFor = .to }
-            // This resumes after any route planning, so with a route the fit takes over instead.
-            if vm.currentJourney == nil {
-                withAnimation {
-                    updateCamera(to: MKCoordinateRegion(
-                        center: place.clCoordinate,
-                        span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-                    ))
-                }
-            }
-            if vm.fromPlace != nil && vm.toPlace != nil {
-                isSearchFieldFocused = false
-            }
+        pendingStart = nil
+        selectingFor = .to
+        if vm.hasTrip {
+            Task { await vm.changeStart(to: nil) }
         }
     }
 }

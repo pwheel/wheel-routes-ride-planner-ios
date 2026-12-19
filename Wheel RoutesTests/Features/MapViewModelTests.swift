@@ -13,13 +13,31 @@ final class MapViewModelTests {
     let client: MockAPIClient
     let locationService: MockLocationService
     let searchProvider: MockLocationSearchProvider
+    let recents: RecentTripsViewModel
     let vm: MapViewModel
 
     init() {
         client = MockAPIClient()
         locationService = MockLocationService()
         searchProvider = MockLocationSearchProvider()
-        vm = MapViewModel(apiClient: client, locationService: locationService, searchProvider: searchProvider)
+        recents = Self.makeRecents()
+        vm = MapViewModel(apiClient: client, locationService: locationService, searchProvider: searchProvider,
+                          recentTrips: recents)
+    }
+
+    /// Recent trips stored in a fresh temporary directory, so tests never touch real `Documents/`.
+    private static func makeRecents() -> RecentTripsViewModel {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        return RecentTripsViewModel(store: RecentTripStore(directory: directory))
+    }
+
+    /// A second view model with its own client and recents, sharing `locationService`.
+    private func makeTripVM() -> (MapViewModel, RecentTripsViewModel, MockAPIClient) {
+        let client = MockAPIClient()
+        let recents = Self.makeRecents()
+        let vm = MapViewModel(apiClient: client, locationService: locationService, searchProvider: searchProvider,
+                              recentTrips: recents)
+        return (vm, recents, client)
     }
 
     @Test func testSearchUpdatesPlaces() async throws {
@@ -91,83 +109,287 @@ final class MapViewModelTests {
         #expect(vm.errorMessage == nil)
     }
 
-    @Test func testSelectPlaceAsFromOnlySetsFromPlace() async {
-        let place = Place(id: "1", name: "Home", near: nil, coordinate: Coordinate(longitude: 0.1, latitude: 52.0))
-        await vm.selectPlace(place, as: .from)
-        #expect(vm.fromPlace == place)
-        #expect(vm.toPlace == nil)
-        #expect(vm.currentJourney == nil)
+    // MARK: - Trip planning (Stage B)
+
+    private func place(_ name: String, latitude: Double, longitude: Double) -> Place {
+        Place(id: UUID().uuidString, name: name, near: nil,
+              coordinate: Coordinate(longitude: longitude, latitude: latitude))
     }
 
-    @Test func testSelectPlaceAsToAfterFromTriggersPlanRoute() async {
-        let journey = client.makeJourney()
-        client.journeyToReturn = journey
-        let from = Place(id: "1", name: "Home", near: nil, coordinate: Coordinate(longitude: 0.1, latitude: 52.0))
-        let to = Place(id: "2", name: "Work", near: nil, coordinate: Coordinate(longitude: 0.2, latitude: 52.1))
-        await vm.selectPlace(from, as: .from)
-        await vm.selectPlace(to, as: .to)
-        #expect(vm.toPlace == to)
-        #expect(vm.currentJourney?.number == journey.number)
+    private var station: Place { place("Station", latitude: 52.1940, longitude: 0.1370) }
+    private var cafe: Place { place("Mill Road Cafe", latitude: 52.1990, longitude: 0.1400) }
+    private var grantchester: Place { place("Grantchester", latitude: 52.1780, longitude: 0.0950) }
+
+    /// True when every recorded `planJourney` call in `calls` starts at `start` and ends at `end`.
+    private func calls(_ calls: ArraySlice<(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, plan: RoutePlan)>,
+                       from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) -> Bool {
+        !calls.isEmpty && calls.allSatisfy {
+            $0.from.latitude == start.latitude && $0.from.longitude == start.longitude
+                && $0.to.latitude == end.latitude && $0.to.longitude == end.longitude
+        }
     }
 
-    @Test func testUseCurrentLocationAsFromSetsPlaceNamedCurrentLocation() async {
-        locationService.coordinateToReturn = CLLocationCoordinate2D(latitude: 51.5, longitude: -0.1)
-        let returned = await vm.useCurrentLocation(as: .from)
-        #expect(returned?.name == "Current Location")
-        #expect(returned == vm.fromPlace)
+    @Test func planTripFromCurrentLocationPlansAllThreeAndRecordsRecent() async {
+        let here = locationService.coordinateToReturn
+        let destination = cafe
+        await vm.planTrip(to: destination)
+        #expect(client.planJourneyCalls.count == 3)
+        #expect(Set(client.planJourneyCalls.map(\.plan)) == [.quietest, .balanced, .fastest])
+        #expect(calls(client.planJourneyCalls[...], from: here, to: destination.clCoordinate))
         #expect(vm.fromPlace?.name == "Current Location")
-        #expect(vm.fromPlace?.coordinate.latitude == 51.5)
-        #expect(vm.fromPlace?.coordinate.longitude == -0.1)
-        // Only .from is set (no .to yet), so planRoute never runs — isLoading
-        // must still end up false, not get stuck true waiting for a
-        // planRoute that was never going to happen.
+        #expect(vm.toPlace == destination)
+        #expect(vm.startRowTitle == "Current location")
+        #expect(vm.startIsCurrentLocation)
+        #expect(vm.hasTrip)
+        #expect(!vm.needsStartChoice)
         #expect(!vm.isLoading)
-        // The "Current Location" Place must never leak into searchResults:
-        // the dropdown's bookmark affordance is driven off that array, and
-        // saving a coordinate under the name "Current Location" would go
-        // stale the moment the user moves.
         #expect(vm.searchResults.isEmpty)
+        #expect(recents.trips.count == 1)
+        #expect(recents.trips.first?.start == nil)
+        #expect(recents.trips.first?.destination.name == destination.name)
     }
 
-    @Test func testUseCurrentLocationAsToAfterFromTriggersPlanRoute() async {
-        let journey = client.makeJourney()
-        client.journeyToReturn = journey
-        let from = Place(id: "1", name: "Home", near: nil, coordinate: Coordinate(longitude: 0.1, latitude: 52.0))
-        await vm.selectPlace(from, as: .from)
-        let returned = await vm.useCurrentLocation(as: .to)
-        #expect(returned?.name == "Current Location")
-        #expect(returned == vm.toPlace)
-        #expect(vm.toPlace?.name == "Current Location")
-        #expect(vm.currentJourney?.number == journey.number)
-        #expect(vm.searchResults.isEmpty)
+    @Test func planTripWithStartPlansFromIt() async {
+        let start = station
+        let destination = cafe
+        await vm.planTrip(to: destination, from: start)
+        #expect(client.planJourneyCalls.count == 3)
+        #expect(calls(client.planJourneyCalls[...], from: start.clCoordinate, to: destination.clCoordinate))
+        #expect(vm.fromPlace == start)
+        #expect(vm.tripStart == start)
+        #expect(vm.startRowTitle == start.name)
+        #expect(!vm.startIsCurrentLocation)
+        #expect(recents.trips.count == 1)
+        #expect(recents.trips.first?.start?.name == start.name)
     }
 
-    @Test func testUseCurrentLocationPermissionDeniedPresentsAlertAndDoesNotSetPlace() async {
-        locationService.errorToThrow = LocationServiceError.permissionDenied
-        let returned = await vm.useCurrentLocation(as: .from)
-        #expect(returned == nil)
-        #expect(vm.isPresentingLocationPermissionAlert)
-        #expect(vm.fromPlace == nil)
-        #expect(vm.errorMessage == nil)
-        #expect(!vm.isLoading)
+    @Test func planTripPermissionDeniedNeedsStartChoice() async {
+        for error in [LocationServiceError.permissionDenied, .restricted] {
+            let (vm, recents, client) = makeTripVM()
+            locationService.errorToThrow = error
+            await vm.planTrip(to: cafe)
+            #expect(vm.isPresentingLocationPermissionAlert)
+            #expect(vm.errorMessage == nil)
+            #expect(vm.needsStartChoice)
+            #expect(vm.startRowTitle == "Choose a start")
+            #expect(client.planJourneyCalls.isEmpty)
+            #expect(vm.hasTrip)
+            #expect(vm.fromPlace == nil)
+            #expect(vm.routeOptions.isEmpty)
+            #expect(!vm.isLoading)
+            #expect(recents.trips.isEmpty)
+        }
     }
 
-    @Test func testUseCurrentLocationRestrictedPresentsAlert() async {
-        locationService.errorToThrow = LocationServiceError.restricted
-        let returned = await vm.useCurrentLocation(as: .from)
-        #expect(returned == nil)
-        #expect(vm.isPresentingLocationPermissionAlert)
-        #expect(vm.fromPlace == nil)
-        #expect(!vm.isLoading)
-    }
-
-    @Test func testUseCurrentLocationUnavailableSetsErrorMessage() async {
+    @Test func planTripUnavailableSetsErrorAndNeedsStart() async {
         locationService.errorToThrow = LocationServiceError.unavailable
-        let returned = await vm.useCurrentLocation(as: .from)
-        #expect(returned == nil)
-        #expect(vm.errorMessage != nil)
+        await vm.planTrip(to: cafe)
+        #expect(vm.errorMessage == "Couldn't get your current location. Please try again.")
         #expect(!vm.isPresentingLocationPermissionAlert)
+        #expect(vm.needsStartChoice)
+        #expect(vm.startRowTitle == "Choose a start")
+        #expect(client.planJourneyCalls.isEmpty)
+        #expect(vm.hasTrip)
+        #expect(!vm.isLoading)
+        #expect(recents.trips.isEmpty)
+    }
+
+    @Test func choosingAStartAfterDenialPlansFromIt() async {
+        locationService.errorToThrow = LocationServiceError.permissionDenied
+        let start = station
+        let destination = cafe
+        await vm.planTrip(to: destination)
+        await vm.changeStart(to: start)
+        #expect(!vm.needsStartChoice)
+        #expect(vm.startRowTitle == start.name)
+        #expect(calls(client.planJourneyCalls[...], from: start.clCoordinate, to: destination.clCoordinate))
+        #expect(vm.currentJourney != nil)
+        #expect(recents.trips.count == 1)
+    }
+
+    @Test func changeStartReplansAndKeepsDestination() async {
+        let start = station
+        let destination = cafe
+        await vm.planTrip(to: destination)
+        await vm.changeStart(to: start)
+        #expect(client.planJourneyCalls.count == 6)
+        #expect(calls(client.planJourneyCalls.suffix(3), from: start.clCoordinate, to: destination.clCoordinate))
+        #expect(vm.toPlace == destination)
+        #expect(vm.fromPlace == start)
+        #expect(vm.startRowTitle == start.name)
+        #expect(recents.trips.count == 2)
+        #expect(recents.trips.first?.start?.name == start.name)
+    }
+
+    @Test func changeStartToNilReturnsToCurrentLocation() async {
+        let here = locationService.coordinateToReturn
+        let destination = cafe
+        await vm.planTrip(to: destination, from: station)
+        await vm.changeStart(to: nil)
+        #expect(vm.tripStart == nil)
+        #expect(vm.startIsCurrentLocation)
+        #expect(vm.startRowTitle == "Current location")
+        #expect(vm.fromPlace?.name == "Current Location")
+        #expect(client.planJourneyCalls.count == 6)
+        #expect(calls(client.planJourneyCalls.suffix(3), from: here, to: destination.clCoordinate))
+    }
+
+    @Test func changeStartWithoutTripDoesNothing() async {
+        await vm.changeStart(to: station)
+        #expect(vm.tripStart == nil)
+        #expect(!vm.hasTrip)
+        #expect(client.planJourneyCalls.isEmpty)
+        #expect(recents.trips.isEmpty)
+    }
+
+    @Test func changeDestinationKeepsChosenStart() async {
+        let start = station
+        let second = grantchester
+        await vm.planTrip(to: cafe, from: start)
+        await vm.changeDestination(to: second)
+        #expect(vm.tripStart == start)
+        #expect(vm.toPlace == second)
+        #expect(client.planJourneyCalls.count == 6)
+        #expect(calls(client.planJourneyCalls.suffix(3), from: start.clCoordinate, to: second.clCoordinate))
+        #expect(recents.trips.first?.destination.name == second.name)
+    }
+
+    @Test func chosenStartSurvivesPlanSwitch() async {
+        client.journeysByPlan = [
+            .quietest: client.makeJourney(plan: .quietest),
+            .balanced: client.makeJourney(plan: .balanced),
+            .fastest: client.makeJourney(plan: .fastest)
+        ]
+        let start = station
+        await vm.planTrip(to: cafe, from: start)
+        vm.selectedPlan = .fastest
+        #expect(vm.tripStart == start)
+        #expect(vm.startRowTitle == start.name)
+        #expect(vm.currentJourney?.plan == .fastest)
+    }
+
+    @Test func clearRouteResetsStart() async {
+        await vm.planTrip(to: cafe, from: station)
+        vm.clearRoute()
+        #expect(vm.tripStart == nil)
+        #expect(!vm.needsStartChoice)
+        #expect(!vm.hasTrip)
+    }
+
+    @Test func clearRouteResetsNeedsStartChoice() async {
+        locationService.errorToThrow = LocationServiceError.permissionDenied
+        await vm.planTrip(to: cafe)
+        vm.clearRoute()
+        #expect(!vm.needsStartChoice)
+        #expect(vm.startRowTitle == "Current location")
+    }
+
+    @Test func changeDestinationWhileStartNeededDoesNotPlanOrAlert() async {
+        locationService.errorToThrow = LocationServiceError.permissionDenied
+        await vm.planTrip(to: cafe)
+        vm.isPresentingLocationPermissionAlert = false
+        let second = grantchester
+        await vm.changeDestination(to: second)
+        #expect(client.planJourneyCalls.isEmpty)
+        #expect(!vm.isPresentingLocationPermissionAlert)
+        #expect(vm.toPlace == second)
+        #expect(vm.needsStartChoice)
+        #expect(!vm.isLoading)
+    }
+
+    @Test func allPlansFailingRecordsNoRecent() async {
+        client.shouldThrow = URLError(.notConnectedToInternet)
+        await vm.planTrip(to: cafe)
+        #expect(vm.routeOptions.count == 3)
+        #expect(vm.currentJourney == nil)
+        #expect(recents.trips.isEmpty)
+        #expect(!vm.isLoading)
+    }
+
+    @Test func onePlanSucceedingRecordsRecent() async {
+        client.errorsByPlan = [.quietest: URLError(.timedOut), .balanced: URLError(.timedOut)]
+        await vm.planTrip(to: cafe)
+        #expect(recents.trips.count == 1)
+    }
+
+    // MARK: - Favourites
+
+    private func favourite(journeyID: Int = 42, plan: RoutePlan = .quietest,
+                           startName: String? = "Station", endName: String? = "Mill Road Cafe") -> SavedRoute {
+        SavedRoute(journeyID: journeyID, name: "Commute", plan: plan, distanceMetres: 4200,
+                   timeSeconds: 1080, savedAt: Date(), startName: startName, endName: endName)
+    }
+
+    @Test func loadFavouriteShowsRouteWithStoredNames() async {
+        let route = favourite()
+        var loadingDuringFetch = false
+        client.onReloadJourney = { [vm] in loadingDuringFetch = vm.isLoading }
+        await vm.loadFavourite(route)
+        #expect(loadingDuringFetch)
+        #expect(!vm.isLoading)
+        #expect(vm.currentJourney?.number == route.journeyID)
+        #expect(vm.selectedPlan == route.plan)
+        #expect(vm.fromPlace?.name == "Station")
+        #expect(vm.toPlace?.name == "Mill Road Cafe")
+        #expect(vm.startRowTitle == "Station")
+        #expect(vm.hasTrip)
+        #expect(!vm.needsStartChoice)
+        #expect(vm.errorMessage == nil)
+        #expect(recents.trips.isEmpty)
+        #expect(client.planJourneyCalls.isEmpty)
+    }
+
+    @Test func loadFavouriteWithoutNamesUsesStartEnd() async {
+        await vm.loadFavourite(favourite(startName: nil, endName: nil))
+        #expect(vm.fromPlace?.name == "Start")
+        #expect(vm.toPlace?.name == "End")
+        #expect(vm.startRowTitle == "Start")
+    }
+
+    @Test func loadFavouriteFailureSetsError() async {
+        client.shouldThrow = URLError(.notConnectedToInternet)
+        await vm.loadFavourite(favourite())
+        #expect(vm.errorMessage != nil)
+        #expect(!vm.isLoading)
+        #expect(vm.currentJourney == nil)
+        #expect(!vm.hasTrip)
+    }
+
+    @Test func loadJourneyUsesGivenNamesAndAdoptsStart() {
+        vm.loadJourney(client.makeJourney(), startName: "Home", endName: "Work")
+        #expect(vm.fromPlace?.name == "Home")
+        #expect(vm.toPlace?.name == "Work")
+        #expect(vm.tripStart == vm.fromPlace)
+        #expect(vm.startRowTitle == "Home")
+    }
+
+    // MARK: - Stale results
+
+    @Test func lateResultAfterClearRouteIsIgnored() async {
+        client.onPlanJourney = { [vm] in vm.clearRoute() }
+        await vm.planTrip(to: cafe)
+        #expect(vm.routeOptions.isEmpty)
+        #expect(!vm.hasTrip)
+        #expect(!vm.isLoading)
         #expect(vm.fromPlace == nil)
+        #expect(recents.trips.isEmpty)
+    }
+
+    @Test func lateFavouriteAfterClearRouteIsIgnored() async {
+        client.onReloadJourney = { [vm] in vm.clearRoute() }
+        await vm.loadFavourite(favourite())
+        #expect(vm.routeOptions.isEmpty)
+        #expect(vm.currentJourney == nil)
+        #expect(!vm.hasTrip)
+        #expect(!vm.isLoading)
+        #expect(vm.fromPlace == nil)
+    }
+
+    @Test func lateFavouriteFailureAfterClearRouteSetsNoError() async {
+        client.shouldThrow = URLError(.notConnectedToInternet)
+        client.onReloadJourney = { [vm] in vm.clearRoute() }
+        await vm.loadFavourite(favourite())
+        #expect(vm.errorMessage == nil)
         #expect(!vm.isLoading)
     }
 

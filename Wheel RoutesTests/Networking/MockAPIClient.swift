@@ -18,6 +18,8 @@ final class MockAPIClient: APIClientProtocol {
     private(set) var planJourneyCalls: [(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, plan: RoutePlan)] = []
     /// Runs inside each `planJourney` call, before it returns — lets a test act while a fetch is in flight.
     var onPlanJourney: (@MainActor () -> Void)?
+    /// Runs inside each `reloadJourney` call, before it returns or throws — lets a test act while a reload is in flight.
+    var onReloadJourney: (@MainActor () -> Void)?
 
     private func checkThrow() throws {
         if let e = shouldThrow { throw e }
@@ -39,6 +41,7 @@ final class MockAPIClient: APIClientProtocol {
     }
 
     func reloadJourney(itineraryID: Int, plan: RoutePlan) async throws -> Journey {
+        if let onReloadJourney { await onReloadJourney() }
         try checkThrow()
         return journeyToReturn ?? makeJourney(id: itineraryID, plan: plan)
     }

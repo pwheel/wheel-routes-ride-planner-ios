@@ -19,10 +19,9 @@ struct Place: Codable, Identifiable, Equatable {
 
     var clCoordinate: CLLocationCoordinate2D { coordinate.clCoordinate }
 
-    /// The literal display name `MapViewModel.useCurrentLocation(as:)` gives
-    /// the synthesized "Current Location" place — a single source of truth
-    /// so the dropdown can detect it (e.g. to avoid offering "Current
-    /// Location" for both From and To) without duplicating the string.
+    /// The literal display name `MapViewModel` gives the synthesized
+    /// "Current Location" place when a trip starts from the current location —
+    /// a single source of truth so code can detect it without duplicating the string.
     static let currentLocationName = "Current Location"
 
     var isCurrentLocation: Bool { name == Self.currentLocationName }
