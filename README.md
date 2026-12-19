@@ -27,6 +27,8 @@ No user account is required — the app works entirely off a single API key.
    ```
 3. Build and run.
 
+Release builds need a separate key file. See [`docs/RELEASING.md`](docs/RELEASING.md).
+
 ## Testing
 
 ```
@@ -41,4 +43,4 @@ SwiftUI + MVVM (`@Observable` view models). See [`docs/SPEC.md`](docs/SPEC.md) f
 
 ## License
 
-[GPL v3](LICENSE)
+Copyright (C) 2026 Paul Wheeler. Licensed under the [Mozilla Public License 2.0](LICENSE); see [`NOTICE`](NOTICE).
