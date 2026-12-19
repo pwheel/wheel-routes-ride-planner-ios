@@ -22,9 +22,6 @@ struct WheelRoutesRerouteProviderTests {
         Waypoint(coordinate: GeographicCoordinate(lat: 52.30, lng: 0.20), kind: .break, properties: nil),
     ]
 
-    /// Collects errors passed to `onFailure`.
-    private final class FailureLog { var errors: [Error] = [] }
-
     @Test func replansFromTheRiderToTheFinalWaypointWithTheSamePlan() async throws {
         let provider = WheelRoutesRerouteProvider(apiClient: client, plan: .quietest, useMetric: true)
         _ = try await provider.getRoutes(userLocation: rider, waypoints: waypoints)
@@ -42,25 +39,19 @@ struct WheelRoutesRerouteProviderTests {
         #expect(routes.first?.distance == 820)
     }
 
-    @Test func reportsAndRethrowsPlanningFailures() async {
+    @Test func rethrowsPlanningFailures() async {
         client.shouldThrow = URLError(.notConnectedToInternet)
         let provider = WheelRoutesRerouteProvider(apiClient: client, plan: .quietest, useMetric: true)
-        let log = FailureLog()
-        provider.onFailure = { log.errors.append($0) }
-        await #expect(throws: URLError.self) {
+        await #expect(throws: URLError(.notConnectedToInternet)) {
             try await provider.getRoutes(userLocation: rider, waypoints: waypoints)
         }
-        #expect((log.errors.only as? URLError)?.code == .notConnectedToInternet)
     }
 
-    @Test func reportsAndThrowsWhenThereIsNoDestination() async {
+    @Test func throwsWhenThereIsNoDestination() async {
         let provider = WheelRoutesRerouteProvider(apiClient: client, plan: .quietest, useMetric: true)
-        let log = FailureLog()
-        provider.onFailure = { log.errors.append($0) }
         await #expect(throws: WheelRoutesRerouteError.noDestination) {
             try await provider.getRoutes(userLocation: rider, waypoints: [])
         }
-        #expect(log.errors.count == 1)
         #expect(client.planJourneyCalls.isEmpty)
     }
 }
