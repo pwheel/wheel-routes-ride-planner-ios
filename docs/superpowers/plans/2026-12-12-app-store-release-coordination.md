@@ -9,8 +9,8 @@ One coordinator session starts each work package in its own session, checks the 
 | # | Package | Design steps | Starts after | Status |
 |---|---|---|---|---|
 | 1 | Licence and release build | A1, A6 | Now | Merged (#41) |
-| 2 | Re-plan button | A4 | 1 is merged | In review |
-| 3 | Privacy, credits and notices | A5 | 2 is merged | Not started |
+| 2 | Re-plan button | A4 | 1 is merged | Merged (#42) |
+| 3 | Privacy, credits and notices | A5 | 2 is merged | In review |
 | 4 | Stage B design: home screen, favourites, recents | B | Any time: design only, no app code | Not started |
 | 5 | Stage B build | B | 3 is merged, 4 is approved, friends have tried the TestFlight build | Not started |
 | 6 | Launch readiness | C1–C3 | 5 is merged and tried by friends | Not started |
