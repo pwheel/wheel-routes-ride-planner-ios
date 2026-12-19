@@ -92,12 +92,41 @@ struct NavigationScreen: View {
         return formatter
     }
 
+    /// Shown while the rider is off route. Nothing is re-planned until they tap Re-plan (see
+    /// `NavigationViewModel`). Ferrostar's top-centre column is only about a third of the
+    /// screen wide, which wraps "Re-plan" mid-word, so the card has its own fixed width (it
+    /// still clears the trailing column's buttons). The message sits above a full-width, large
+    /// button that's easy to hit mid-ride.
     @ViewBuilder private var statusBanner: some View {
-        if let message = vm.rerouteErrorMessage {
-            NavigationUIBanner(severity: .error) { Text(message) }
-                .onTapGesture { vm.dismissRerouteError() }
-        } else if vm.navigationState?.isCalculatingNewRoute == true {
-            NavigationUIBanner(severity: .loading) { Text("Recalculating route…") }
+        if vm.isOffRoute || vm.rerouteErrorMessage != nil {
+            VStack(spacing: 8) {
+                Label(
+                    vm.rerouteErrorMessage ?? (vm.isReplanning ? "Re-planning…" : "Off route"),
+                    systemImage: vm.rerouteErrorMessage == nil ? "arrow.triangle.turn.up.right.circle" : "exclamationmark.triangle"
+                )
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+                Button { vm.replan() } label: {
+                    Group {
+                        if vm.isReplanning {
+                            ProgressView()
+                        } else {
+                            Text("Re-plan").lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(vm.isReplanning)
+                .accessibilityLabel("Re-plan route")
+            }
+            .frame(width: 180)
+            .padding(12)
+            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
