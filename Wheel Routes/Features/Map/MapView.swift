@@ -1,7 +1,6 @@
 import SwiftUI
 import MapKit
 import MapLibre
-import MapLibreSwiftDSL
 import MapLibreSwiftUI
 import FerrostarCore
 
@@ -35,14 +34,15 @@ struct MapView: View {
     )
 
     @State private var position = MapCameraPosition.region(MapView.initialRegion)
-    @State private var mapLibreCamera = MapView.mapViewCamera(for: MapView.initialRegion)
+    @State private var mapLibreCamera = MapCameraConversion.mapViewCamera(for: MapView.initialRegion)
     @State private var isPresentingMapStyleSheet = false
     @State private var hasAutoCenteredOnLaunch = false
 
     /// Current map bearing in degrees (0 = north), captured from whichever engine is mounted —
-    /// `appleMap`'s `.onMapCameraChange` or `osmMap`'s `.onChange(of: mapLibreCamera)`. Reset to 0
-    /// on every style switch (see `.task(id: selectedMapStyle)` below) so a stale heading from the
-    /// previous engine can't leave `compassButton` incorrectly visible after switching styles.
+    /// `RouteMapView.appleMap`'s `.onMapCameraChange` or `RouteMapView.osmMap`'s
+    /// `.onChange(of: mapLibreCamera)`. Reset to 0 on every style switch (see
+    /// `.task(id: selectedMapStyle)` below) so a stale heading from the previous engine can't leave
+    /// `compassButton` incorrectly visible after switching styles.
     @State private var currentHeading: Double = 0
     /// Last measured height of the route summary card. Kept while the card is hidden, so only
     /// read it when `showsSummaryCard`. See `mapControlMargins`.
@@ -53,7 +53,7 @@ struct MapView: View {
     @State private var mapFrame = CGRect.zero
     @State private var topOverlayFrame = CGRect.zero
     @State private var bottomOverlayFrame = CGRect.zero
-    /// MapLibre's automatic content inset, last reported by `osmMap`. See `frameRoute(_:in:)`.
+    /// MapLibre's automatic content inset, last reported by `RouteMapView.osmMap`. See `frameRoute(_:in:)`.
     @State private var mapLibreContentInset = UIEdgeInsets.zero
     /// The Apple path's last-seen camera, captured alongside `currentHeading` so `resetToNorth()`
     /// can rebuild it with `heading: 0` while preserving center/distance/pitch — MapKit's
@@ -66,12 +66,6 @@ struct MapView: View {
     /// temp file.
     @State private var osmStyleURLCache: [MapStyleOption: URL] = [:]
 
-    /// Shared base image for the OSM path's start/end waypoint symbols — hoisted to a static
-    /// constant so it isn't recreated on every `body` evaluation (only `.iconColor` differs
-    /// between the two waypoints).
-    private static let waypointSymbolImage = UIImage(systemName: "mappin.circle.fill")!
-        .withRenderingMode(.alwaysTemplate)
-
     init(apiClient: any APIClientProtocol, locationService: any LocationServiceProtocol, locationSearchProvider: any LocationSearchProviding, pendingJourney: Binding<Journey?>, pendingPlaceSelection: Binding<PendingPlaceSelection?>) {
         let storedRawValue = UserDefaults.standard.string(forKey: "defaultRoutePlan") ?? RoutePlan.balanced.rawValue
         let initialPlan = RoutePlan(rawValue: storedRawValue) ?? .balanced
@@ -80,18 +74,9 @@ struct MapView: View {
         _pendingPlaceSelection = pendingPlaceSelection
     }
 
-    private static func mapViewCamera(for region: MKCoordinateRegion) -> MapViewCamera {
-        let center = region.center
-        let halfLat = region.span.latitudeDelta / 2
-        let halfLon = region.span.longitudeDelta / 2
-        let sw = CLLocationCoordinate2D(latitude: center.latitude - halfLat, longitude: center.longitude - halfLon)
-        let ne = CLLocationCoordinate2D(latitude: center.latitude + halfLat, longitude: center.longitude + halfLon)
-        return .boundingBox(MLNCoordinateBounds(sw: sw, ne: ne))
-    }
-
     private func updateCamera(to region: MKCoordinateRegion) {
         position = .region(region)
-        mapLibreCamera = MapView.mapViewCamera(for: region)
+        mapLibreCamera = MapCameraConversion.mapViewCamera(for: region)
     }
 
     /// The measurements a pending route fit will use, or `nil` while no fit can run: nothing is
@@ -115,7 +100,7 @@ struct MapView: View {
             )
         ) else { return }
         // Both engines come out north-up, and MapLibre's bounding-box state carries no heading for
-        // `osmMap`'s `.onChange(of: mapLibreCamera)` to pick up.
+        // `RouteMapView.osmMap`'s `.onChange(of: mapLibreCamera)` to pick up.
         currentHeading = 0
         withAnimation {
             position = .region(framing.region)
@@ -136,45 +121,6 @@ struct MapView: View {
     private func startTrackingCurrentLocation() {
         position = .userLocation(fallback: .region(MapView.initialRegion))
         mapLibreCamera = .trackUserLocation(zoom: 15)
-    }
-
-    /// Best-effort inverse of `mapViewCamera(for:)`, extracting an `MKCoordinateRegion` from
-    /// whatever `CameraState` MapLibre's camera binding currently holds after a user gesture.
-    /// Handles the two states this feature realistically produces (`.centered`, from gesture
-    /// pans/pinches once the map has moved; `.rect`, our own programmatic bounding-box writes).
-    /// Any other state (`.trackingUserLocation`, while the recenter feature has following
-    /// active; `showcase`) falls back to `nil`, leaving `position` unchanged. That's fine for
-    /// `.trackingUserLocation`: it doesn't carry a coordinate for us to sync anyway — MapLibre
-    /// pans its own view internally as GPS fixes arrive without updating this binding's value —
-    /// and a real user gesture already exits tracking mode (flipping the binding to `.centered`)
-    /// before this is ever called with it.
-    private static func region(for camera: MapViewCamera) -> MKCoordinateRegion? {
-        switch camera.state {
-        case let .centered(onCoordinate: coordinate, zoom: zoom, pitch: _, pitchRange: _, direction: _):
-            // MapLibre's centered state only carries a zoom level, not a lat/lon span, so this
-            // approximates the visible span from zoom using the standard web-mercator tile size
-            // (256px tiles, world width 360°). It won't exactly match the on-screen viewport
-            // (that depends on the view's pixel size, which isn't available here), but it's
-            // monotonic with zoom and good enough to avoid discarding the user's pan/zoom when
-            // switching rendering paths.
-            let span = 360.0 / pow(2.0, zoom)
-            return MKCoordinateRegion(
-                center: coordinate,
-                span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-            )
-        case let .rect(boundingBox: box, edgePadding: _):
-            let center = CLLocationCoordinate2D(
-                latitude: (box.ne.latitude + box.sw.latitude) / 2,
-                longitude: (box.ne.longitude + box.sw.longitude) / 2
-            )
-            let span = MKCoordinateSpan(
-                latitudeDelta: abs(box.ne.latitude - box.sw.latitude),
-                longitudeDelta: abs(box.ne.longitude - box.sw.longitude)
-            )
-            return MKCoordinateRegion(center: center, span: span)
-        default:
-            return nil
-        }
     }
 
     /// Resolves this style's MapLibre style URL once per style change (not on every `body`
@@ -227,10 +173,10 @@ struct MapView: View {
     /// The elevation scrubber's map marker (GitHub #33), shown only while the card's chart is
     /// visible: a marker with no line to explain it would be confusing. `scrubDistance` survives
     /// while hidden, so rotating back from landscape restores both.
-    private var scrubMarker: (position: RoutePosition, plan: RoutePlan)? {
+    private var scrubMarker: ScrubMarker? {
         guard showsSummaryCard, verticalSizeClass != .compact,
               let position = vm.scrubPosition, let plan = vm.currentJourney?.plan else { return nil }
-        return (position, plan)
+        return ScrubMarker(position: position, plan: plan)
     }
 
     /// Identifies the selected route, changing when a new route is planned or the plan is switched.
@@ -244,15 +190,35 @@ struct MapView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            map
-                .task(id: selectedMapStyle) {
-                    // Also resets `compassButton`'s heading: a style switch remounts the
-                    // underlying map view (see the class comment on `MapStyleOption`), so a
-                    // heading captured from the previous engine would otherwise linger and
-                    // could leave the button incorrectly visible against a freshly north-up map.
-                    currentHeading = 0
-                    updateOSMStyleCacheIfNeeded()
+            RouteMapView(
+                style: selectedMapStyle,
+                osmStyleURL: osmStyleURLCache[selectedMapStyle],
+                routeOptions: vm.routeOptions,
+                selectedPlan: vm.selectedPlan,
+                startMarker: vm.fromPlace.map { WaypointMarker(title: "Start", coordinate: $0.coordinate) },
+                endMarker: vm.toPlace.map { WaypointMarker(title: "End", coordinate: $0.coordinate) },
+                scrubMarker: scrubMarker,
+                showsHeadingIndicator: vm.isLocationAuthorized,
+                controlMargins: mapControlMargins,
+                position: $position,
+                mapLibreCamera: $mapLibreCamera,
+                currentHeading: $currentHeading,
+                lastAppleCamera: $lastAppleCamera,
+                onMapFrameChange: { mapFrame = $0 },
+                onContentInsetChange: { mapLibreContentInset = $0 },
+                onTap: {
+                    isSearchFieldFocused = false
+                    vm.dismissScrubber()
                 }
+            )
+            .task(id: selectedMapStyle) {
+                // Also resets `compassButton`'s heading: a style switch remounts the
+                // underlying map view (see the class comment on `MapStyleOption`), so a
+                // heading captured from the previous engine would otherwise linger and
+                // could leave the button incorrectly visible against a freshly north-up map.
+                currentHeading = 0
+                updateOSMStyleCacheIfNeeded()
+            }
             VStack(spacing: 0) {
                 searchBar
                 if isSearchFieldFocused && !resultsListIsEmpty { resultsList }
@@ -284,7 +250,7 @@ struct MapView: View {
                 VStack(spacing: 0) {
                     startNavigationButton
                     if !isSearchFieldFocused {
-                        RouteSummaryView(journey: journey, tint: color(for: journey.plan), scrubDistance: $vm.scrubDistance)
+                        RouteSummaryView(journey: journey, tint: journey.plan.mapColor, scrubDistance: $vm.scrubDistance)
                             // Not cleared on disappear: a tab switch fires `onDisappear` too, and a
                             // card that returns at the same height doesn't report it again.
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { summaryCardHeight = $0 }
@@ -407,212 +373,6 @@ struct MapView: View {
         }
     }
 
-    @ViewBuilder
-    private var map: some View {
-        if let appleStyle = selectedMapStyle.appleMapStyle {
-            appleMap(style: appleStyle)
-        } else if let styleURL = osmStyleURLCache[selectedMapStyle] {
-            osmMap(styleURL: styleURL)
-        } else {
-            // The style URL hasn't been resolved yet (or failed: a generated file that couldn't
-            // be written) — degrade to Apple's standard style rather
-            // than pointing MapLibre at a guaranteed-nonexistent file.
-            // `.task(id: selectedMapStyle)` below populates the cache, which re-evaluates this
-            // view and switches to `osmMap` as soon as it lands.
-            appleMap(style: .standard)
-        }
-    }
-
-    private func appleMap(style: MapStyle) -> some View {
-        Map(position: $position) {
-            // Plain dot only: MapKit draws no heading beam on a north-up map (confirmed on a
-            // device), so the GitHub #28 beam is OSM-only. See `osmMap`.
-            UserAnnotation()
-            ForEach(nonSelectedRouteOptions) { option in
-                if let journey = option.journey {
-                    MapPolyline(coordinates: journey.allCoordinates)
-                        .stroke(color(for: option.plan), lineWidth: 3)
-                }
-            }
-            if let selectedOption = vm.routeOptions.first(where: { $0.plan == vm.selectedPlan }),
-               let journey = selectedOption.journey {
-                MapPolyline(coordinates: journey.allCoordinates)
-                    .stroke(color(for: selectedOption.plan), lineWidth: 5)
-            }
-            if let from = vm.fromPlace {
-                Marker("Start", coordinate: from.clCoordinate).tint(.green)
-            }
-            if let to = vm.toPlace {
-                Marker("End", coordinate: to.clCoordinate).tint(.red)
-            }
-            if let marker = scrubMarker {
-                Annotation("", coordinate: marker.position.coordinate.clCoordinate, anchor: .center) {
-                    Circle()
-                        .fill(color(for: marker.plan))
-                        .frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(.white, lineWidth: 3))
-                }
-                .annotationTitles(.hidden)
-            }
-        }
-        .mapStyle(style)
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
-        .ignoresSafeArea(edges: .bottom)
-        .onTapGesture {
-            isSearchFieldFocused = false
-            vm.dismissScrubber()
-        }
-        // Keep the OSM-path camera in sync with user-driven Apple-map gestures (pan/zoom/rotate),
-        // not just the 3 programmatic recenters `updateCamera(to:)` already covers — otherwise
-        // switching to an OSM style discards whatever the user just panned to. Only mounted while
-        // an Apple style is active, so this can't fight with the OSM path's own camera sync below.
-        // Also captures the live camera/heading for `compassButton` — MapKit's own `MapCompass`
-        // control isn't used here because it's pinned to the map's top-trailing corner, which sits
-        // directly under `searchBar`'s opaque background in this screen's layout (GitHub #3
-        // follow-up); a custom button stacked above `recenterButton` replaces it for both engines.
-        .onMapCameraChange(frequency: .onEnd) { context in
-            mapLibreCamera = MapView.mapViewCamera(for: context.region)
-            lastAppleCamera = context.camera
-            currentHeading = context.camera.heading
-        }
-    }
-
-    private func osmMap(styleURL: URL) -> some View {
-        MapLibreSwiftUI.MapView(styleURL: styleURL, camera: $mapLibreCamera) {
-            for option in nonSelectedRouteOptions {
-                if let journey = option.journey {
-                    let source = ShapeSource(identifier: "route-\(option.plan.rawValue)") {
-                        MLNPolylineFeature(coordinates: journey.allCoordinates)
-                    }
-                    LineStyleLayer(identifier: "route-\(option.plan.rawValue)-line", source: source)
-                        .lineCap(.round)
-                        .lineJoin(.round)
-                        .lineColor(uiColor(for: option.plan))
-                        .lineWidth(3)
-                }
-            }
-            if let selectedOption = vm.routeOptions.first(where: { $0.plan == vm.selectedPlan }),
-               let journey = selectedOption.journey {
-                let source = ShapeSource(identifier: "route-\(selectedOption.plan.rawValue)-selected") {
-                    MLNPolylineFeature(coordinates: journey.allCoordinates)
-                }
-                LineStyleLayer(identifier: "route-\(selectedOption.plan.rawValue)-selected-line", source: source)
-                    .lineCap(.round)
-                    .lineJoin(.round)
-                    .lineColor(uiColor(for: selectedOption.plan))
-                    .lineWidth(5)
-            }
-            if let from = vm.fromPlace {
-                let startSource = ShapeSource(identifier: "waypoint-start") {
-                    MLNPointFeature(coordinate: from.clCoordinate)
-                }
-                // No `.text(...)` label here (unlike the Apple path's `Marker("Start", ...)`):
-                // MapLibre/Mapbox GL suppresses a symbol's icon entirely if its text can't be
-                // rendered (e.g. a glyph-server fetch failure), which is exactly what broke these
-                // markers when a `.text("Start")` + external glyphs URL were added in an earlier
-                // pass — confirmed by removing them and observing the icons reappear. Not worth
-                // re-attempting for a cosmetic label given that fragility.
-                SymbolStyleLayer(identifier: "waypoint-start-symbol", source: startSource)
-                    .iconImage(MapView.waypointSymbolImage)
-                    .iconColor(.systemGreen)
-            }
-            if let to = vm.toPlace {
-                let endSource = ShapeSource(identifier: "waypoint-end") {
-                    MLNPointFeature(coordinate: to.clCoordinate)
-                }
-                SymbolStyleLayer(identifier: "waypoint-end-symbol", source: endSource)
-                    .iconImage(MapView.waypointSymbolImage)
-                    .iconColor(.systemRed)
-            }
-            // Declared last so it draws above the routes and waypoints.
-            if let marker = scrubMarker {
-                let scrubSource = ShapeSource(identifier: "scrub-position") {
-                    MLNPointFeature(coordinate: marker.position.coordinate.clCoordinate)
-                }
-                CircleStyleLayer(identifier: "scrub-position-circle", source: scrubSource)
-                    .radius(7)
-                    .color(uiColor(for: marker.plan))
-                    .strokeColor(.white)
-                    .strokeWidth(3)
-            }
-        }
-        // Move MapLibre's attribution control out from under the new bottom-right layers button
-        // (which the ODbL/OpenFreeMap-required attribution must stay visible/tappable
-        // under). Only needed here — Apple's own `Map` has no competing attribution control.
-        // No `CompassView()` here (unlike this file's history) — it's pinned to the map's
-        // top-trailing corner, which sits directly under `searchBar`'s opaque background in this
-        // screen's layout (GitHub #3 follow-up); `compassButton`, stacked above `recenterButton`,
-        // replaces it for both engines instead. Both controls lift above the route summary card
-        // while it's showing, since the card would otherwise cover them at the bottom-left.
-        .mapControls {
-            LogoView().margins(mapControlMargins)
-            AttributionButton().position(.bottomLeft).margins(mapControlMargins)
-        }
-        // Heading "gaze" beam on the blue dot (GitHub #28), MapLibre's own
-        // `showsUserHeadingIndicator`. OSM styles only: the Apple path has no equivalent (see
-        // `appleMap`). Gated on existing authorization because setting it `true` also
-        // turns on `showsUserLocation`, which would fire the system permission prompt at launch
-        // for a not-yet-asked user. `isLocationAuthorized` is a non-observable read, so it's
-        // sampled here in `body` and re-sampled on every re-render (e.g. the camera change that
-        // follows a successful recenter). swiftui-dsl only runs this closure from
-        // `updateUIViewController`, never on initial mount — any later re-render applies it.
-        // The first such update can still arrive before layout, so wait for a real frame: setting
-        // the flag on a 0x0 view starts location updates too early, and launch auto-centering then
-        // flies in from world zoom, where MapLibre clamps latitude to 0 and strands the camera on
-        // the equator.
-        .unsafeMapViewControllerModifier { [showsHeading = vm.isLocationAuthorized] controller in
-            if controller.mapView.frame.size != .zero,
-               controller.mapView.showsUserHeadingIndicator != showsHeading {
-                controller.mapView.showsUserHeadingIndicator = showsHeading
-            }
-        }
-        .onMapViewProxyUpdate { mapLibreContentInset = $0.contentInset }
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
-        .ignoresSafeArea(edges: .bottom)
-        .onTapGesture {
-            isSearchFieldFocused = false
-            vm.dismissScrubber()
-        }
-        // Propagate user-driven OSM-map gestures back to the Apple-path camera, mirroring
-        // `appleMap`'s `.onMapCameraChange` above. Guarded to gesture-originated changes
-        // (`lastReasonForChange != .programmatic`) so this doesn't just re-derive `position` from
-        // our own `updateCamera(to:)`/cache-driven writes to `mapLibreCamera`. Only mounted while
-        // an OSM style is active, so this can't fight with the Apple path's own sync above.
-        .onChange(of: mapLibreCamera) { _, newValue in
-            // Heading capture for `compassButton`, unguarded by `lastReasonForChange` (unlike the
-            // `position` sync below) so it also reflects our own `resetToNorth()` writes. Only
-            // the `.centered` case (the one gestures produce) carries a `direction`; tracking
-            // states don't, so heading tracking is a no-op while user-location tracking is active.
-            if case let .centered(onCoordinate: _, zoom: _, pitch: _, pitchRange: _, direction: direction) = newValue.state {
-                currentHeading = direction
-            }
-            guard let reason = newValue.lastReasonForChange, reason != .programmatic,
-                  let region = MapView.region(for: newValue)
-            else { return }
-            position = .region(region)
-        }
-    }
-
-    private func uiColor(for plan: RoutePlan) -> UIColor {
-        switch plan {
-        case .quietest: return .systemGreen
-        case .balanced: return .systemYellow
-        case .fastest: return .systemRed
-        }
-    }
-
-    private var nonSelectedRouteOptions: [RouteOption] {
-        vm.routeOptions.filter { $0.plan != vm.selectedPlan }
-    }
-
-    private func color(for plan: RoutePlan) -> Color {
-        switch plan {
-        case .quietest: return .green
-        case .balanced: return .yellow
-        case .fastest: return .red
-        }
-    }
-
     private var legendRow: some View {
         HStack(spacing: 12) {
             ForEach(vm.routeOptions) { option in
@@ -621,7 +381,7 @@ struct MapView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(color(for: option.plan))
+                            .fill(option.plan.mapColor)
                             .frame(width: 10, height: 10)
                         Text(option.plan.displayName)
                         if option.failed {
