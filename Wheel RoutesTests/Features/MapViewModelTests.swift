@@ -385,6 +385,37 @@ final class MapViewModelTests {
         #expect(vm.fromPlace == nil)
     }
 
+    @Test func loadJourneyDuringPlanResetsLoadingAndWins() async {
+        let loaded = client.makeJourney(id: 99, plan: .fastest)
+        client.onPlanJourney = { [vm] in vm.loadJourney(loaded) }
+        await vm.planTrip(to: cafe)
+        #expect(!vm.isLoading)
+        #expect(vm.currentJourney?.number == 99)
+        #expect(vm.routeOptions.count == 1)
+        #expect(recents.trips.isEmpty)
+    }
+
+    @Test func clearRouteDuringLocationFetchStopsThePlan() async {
+        locationService.onCurrentLocation = { [vm] in vm.clearRoute() }
+        await vm.planTrip(to: cafe)
+        #expect(client.planJourneyCalls.isEmpty)
+        #expect(!vm.hasTrip)
+        #expect(!vm.isLoading)
+        #expect(vm.fromPlace == nil)
+        #expect(!vm.needsStartChoice)
+        #expect(recents.trips.isEmpty)
+    }
+
+    @Test func staleLocationDenialShowsNoAlertOrError() async {
+        locationService.errorToThrow = LocationServiceError.permissionDenied
+        locationService.onCurrentLocation = { [vm] in vm.clearRoute() }
+        await vm.planTrip(to: cafe)
+        #expect(!vm.isPresentingLocationPermissionAlert)
+        #expect(vm.errorMessage == nil)
+        #expect(!vm.needsStartChoice)
+        #expect(!vm.isLoading)
+    }
+
     @Test func lateFavouriteFailureAfterClearRouteSetsNoError() async {
         client.shouldThrow = URLError(.notConnectedToInternet)
         client.onReloadJourney = { [vm] in vm.clearRoute() }

@@ -240,7 +240,10 @@ final class MapViewModel {
     /// one journey — does not fetch comparison routes for the other two plans,
     /// since reloading a specific saved route is a distinct flow from fresh planning.
     func loadJourney(_ journey: Journey, startName: String? = nil, endName: String? = nil) {
+        // Supersedes any plan, location fetch or reload in flight; those drop their results and
+        // leave `isLoading` to this, so it must reset it.
         planGeneration += 1
+        isLoading = false
         scrubDistance = nil
         routeOptions = [RouteOption(plan: journey.plan, journey: journey, errorMessage: nil)]
         selectedPlan = journey.plan
