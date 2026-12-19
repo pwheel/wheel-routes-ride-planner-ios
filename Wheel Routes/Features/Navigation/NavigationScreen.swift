@@ -17,6 +17,8 @@ struct ActiveNavigation: Identifiable {
     let id = UUID()
     let viewModel: NavigationViewModel
     let styleURL: URL
+    /// The map providers to credit, from the style's `MapStyleOption.credits`.
+    let credits: [MapCredit]
 }
 
 /// Full-screen turn-by-turn guidance using Ferrostar's bundled UI. It always renders with
@@ -43,7 +45,7 @@ struct NavigationScreen: View {
             onTapMute: { vm.toggleMute() },
             onTapExit: { endNavigation() }
         )
-        .navigationViewInnerGrid(topCenter: { statusBanner })
+        .navigationViewInnerGrid(topCenter: { statusBanner }, bottomLeading: { attributionMenu })
         // Ferrostar's distance formatters follow the locale (yards/miles on en_GB), not the
         // app's setting. The collection covers the maneuver banner; the bundled trip-progress
         // view ignores it, so it's rebuilt exactly as Ferrostar's default
@@ -127,6 +129,39 @@ struct NavigationScreen: View {
             .frame(width: 180)
             .padding(12)
             .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+
+    /// Map credits. Ferrostar's `NavigationMapView` applies `.mapControls { }`, which hides
+    /// MapLibre's own attribution button, and that can't be undone from outside. So this menu
+    /// lists the style's credits instead (release step A5). It sits in Ferrostar's otherwise
+    /// empty bottom-leading grid slot: clear of the maneuver banner, the off-route card (top
+    /// centre), the camera, mute and zoom buttons (trailing) and the trip-progress bar (below
+    /// the grid), and away from the puck (bottom centre). Styled like Ferrostar's own buttons.
+    @ViewBuilder private var attributionMenu: some View {
+        if !navigation.credits.isEmpty {
+            Menu {
+                Section("Map data") {
+                    ForEach(navigation.credits) { credit in
+                        Link("© \(credit.name)", destination: credit.url)
+                    }
+                }
+            } label: {
+                Image(systemName: "info")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 18, height: 18)
+                    .padding()
+                    .background(Color(.systemBackground))
+                    .foregroundStyle(.primary)
+                    .clipShape(Capsule())
+                    .frame(minWidth: 52, minHeight: 52)
+                    .shadow(radius: 8)
+            }
+            // A menu that opens upwards reverses its items unless the order is fixed.
+            .menuOrder(.fixed)
+            // Menus tint their label with the accent colour; Ferrostar's buttons use .primary.
+            .tint(.primary)
+            .accessibilityLabel("Map credits")
         }
     }
 

@@ -300,6 +300,18 @@ struct MapView: View {
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { bottomOverlayFrame = $0 }
             }
         }
+        .alert(SafetyNotice.title, isPresented: Binding(
+            get: { vm.isPresentingSafetyNotice },
+            set: { if !$0 { vm.declineSafetyNotice() } }
+        )) {
+            Button("Cancel", role: .cancel) { vm.declineSafetyNotice() }
+            Button("Accept and Start") {
+                vm.acceptSafetyNotice()
+                startNavigation()
+            }
+        } message: {
+            Text(SafetyNotice.message)
+        }
         .fullScreenCover(item: $activeNavigation) { navigation in
             NavigationScreen(navigation: navigation, locationService: locationService)
         }
@@ -689,7 +701,8 @@ struct MapView: View {
 
     private var startNavigationButton: some View {
         Button {
-            startNavigation()
+            // The one-time safety notice comes first; accepting it starts navigation.
+            if vm.requestNavigationStart() { startNavigation() }
         } label: {
             Label("Start", systemImage: "figure.outdoor.cycle")
                 .font(.headline)
@@ -710,7 +723,8 @@ struct MapView: View {
             // Read the journey only after the location gate, which can take seconds: the rider
             // may clear the route or switch plans meanwhile.
             guard await vm.prepareNavigation(), let journey = vm.currentJourney else { return }
-            guard let styleURL = navigationStyleURL() else {
+            let style = selectedMapStyle.navigationStyle
+            guard let styleURL = navigationStyleURL(for: style) else {
                 vm.errorMessage = "Couldn't load the navigation map. Please try again."
                 return
             }
@@ -720,7 +734,8 @@ struct MapView: View {
                     isInitiallyMuted: navigationMuted,
                     locationProvider: NavigationViewModel.makeLocationProvider()
                 ),
-                styleURL: styleURL
+                styleURL: styleURL,
+                credits: style.credits
             )
         }
     }
@@ -728,8 +743,7 @@ struct MapView: View {
     /// Navigation always renders with MapLibre, so Apple styles fall back to
     /// `MapStyleOption.navigationStyle`. A generated style is written under its own name so it
     /// never clobbers `osmStyleURLCache`'s files.
-    private func navigationStyleURL() -> URL? {
-        let style = selectedMapStyle.navigationStyle
+    private func navigationStyleURL(for style: MapStyleOption) -> URL? {
         return try? style.mapLibreStyleSource?.resolveURL(temporaryFileName: "navigation-\(style.rawValue)")
     }
 

@@ -517,4 +517,36 @@ final class MapViewModelTests {
         await vm.planRoute(from: c, to: c)
         #expect(vm.scrubDistance == nil)
     }
+
+    // MARK: - Safety notice (release step A5)
+
+    private func makeVMWithFreshSafetyNotice() -> MapViewModel {
+        let defaults = UserDefaults(suiteName: "MapViewModelTests-\(UUID().uuidString)")!
+        return MapViewModel(apiClient: client, locationService: locationService, searchProvider: searchProvider,
+                            safetyNotice: SafetyNoticeAcceptance(defaults: defaults))
+    }
+
+    @Test func startRequiresSafetyNoticeFirstTime() {
+        let vm2 = makeVMWithFreshSafetyNotice()
+        #expect(vm2.requestNavigationStart() == false)
+        #expect(vm2.isPresentingSafetyNotice)
+    }
+
+    @Test func acceptingNoticeAllowsLaterStarts() {
+        let vm2 = makeVMWithFreshSafetyNotice()
+        _ = vm2.requestNavigationStart()
+        vm2.acceptSafetyNotice()
+        #expect(vm2.isPresentingSafetyNotice == false)
+        #expect(vm2.requestNavigationStart())
+        #expect(vm2.isPresentingSafetyNotice == false)
+    }
+
+    @Test func decliningNoticeDoesNotAccept() {
+        let vm2 = makeVMWithFreshSafetyNotice()
+        _ = vm2.requestNavigationStart()
+        vm2.declineSafetyNotice()
+        #expect(vm2.isPresentingSafetyNotice == false)
+        #expect(vm2.requestNavigationStart() == false)
+        #expect(vm2.isPresentingSafetyNotice)
+    }
 }
