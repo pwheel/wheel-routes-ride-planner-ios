@@ -18,14 +18,34 @@ struct SettingsView: View {
             }
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.appVersionString)
-                Link("CycleStreets website", destination: URL(string: "https://www.cyclestreets.net")!)
+                Link("Privacy Policy", destination: AppLinks.privacyPolicy)
+                Link("Source Code", destination: AppLinks.sourceCode)
+                NavigationLink("Safety Notice") { SafetyNoticeView() }
                 Link("Mozilla Public License 2.0", destination: URL(string: "https://www.mozilla.org/MPL/2.0/")!)
-                Link("OpenStreetMap data (search)", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
-                Link("Photon geocoder", destination: URL(string: "https://photon.komoot.io")!)
+                NavigationLink("Open-Source Licences") { LicensesView() }
+            }
+            Section {
+                Link("Routing by CycleStreets", destination: URL(string: "https://www.cyclestreets.net")!)
+                Link("Map data © OpenStreetMap contributors", destination: MapCredit.openStreetMap.url)
+                Link("Search by Photon", destination: URL(string: "https://photon.komoot.io")!)
+                Link("OSM Standard map by OpenFreeMap", destination: MapCredit.openFreeMap.url)
+                Link("OSM Standard map © OpenMapTiles", destination: MapCredit.openMapTiles.url)
+                Link("CyclOSM map style", destination: MapCredit.cyclOSM.url)
+                Link("CyclOSM tiles by OpenStreetMap France", destination: MapCredit.openStreetMapFrance.url)
+            } header: {
+                Text("Credits")
+            } footer: {
+                Text("Apple map styles show Apple's own legal notice on the map.")
             }
         }
         .navigationTitle("Settings")
     }
+}
+
+/// The app's own pages, hosted on GitHub (release design: no website, no personal email).
+enum AppLinks {
+    static let sourceCode = URL(string: "https://github.com/pwheel/wheel-routes-ride-planner-ios")!
+    static let privacyPolicy = URL(string: "https://github.com/pwheel/wheel-routes-ride-planner-ios/blob/main/PRIVACY.md")!
 }
 
 private extension Bundle {

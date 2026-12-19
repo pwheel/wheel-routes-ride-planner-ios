@@ -7,6 +7,19 @@ enum MapStyleGroup {
     case openStreetMap
 }
 
+/// A map provider credited in the navigation screen's attribution menu and in Settings.
+nonisolated struct MapCredit: Equatable, Identifiable {
+    let name: String
+    let url: URL
+    var id: String { name }
+
+    static let openFreeMap = MapCredit(name: "OpenFreeMap", url: URL(string: "https://openfreemap.org")!)
+    static let openMapTiles = MapCredit(name: "OpenMapTiles", url: URL(string: "https://openmaptiles.org")!)
+    static let openStreetMap = MapCredit(name: "OpenStreetMap contributors", url: URL(string: "https://www.openstreetmap.org/copyright")!)
+    static let cyclOSM = MapCredit(name: "CyclOSM", url: URL(string: "https://www.cyclosm.org")!)
+    static let openStreetMapFrance = MapCredit(name: "OpenStreetMap France", url: URL(string: "https://www.openstreetmap.fr")!)
+}
+
 enum MapStyleOption: String, CaseIterable, Identifiable {
     case appleStandard
     case appleHybrid
@@ -31,6 +44,19 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
     /// OSM styles navigate as themselves and Apple styles fall back to CyclOSM. The persisted
     /// `mapStyle` choice is never changed.
     var navigationStyle: MapStyleOption { isApple ? .cyclOSM : self }
+
+    /// Who to credit while this style is on screen. On the Map screen MapLibre's own attribution
+    /// button shows the style's attribution; Ferrostar's navigation map hides that button, so
+    /// `NavigationScreen` lists these instead. OSM Standard's full credit is "OpenFreeMap ©
+    /// OpenMapTiles, Data from OpenStreetMap". Apple styles credit nothing here: MapKit shows its
+    /// own legal link.
+    var credits: [MapCredit] {
+        switch self {
+        case .appleStandard, .appleHybrid, .appleSatellite: return []
+        case .osmStandard: return [.openFreeMap, .openMapTiles, .openStreetMap]
+        case .cyclOSM: return [.cyclOSM, .openStreetMapFrance, .openStreetMap]
+        }
+    }
 
     var displayName: String {
         switch self {
@@ -68,7 +94,11 @@ enum MapStyleOption: String, CaseIterable, Identifiable {
                     "https://b.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
                     "https://c.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
                 ],
-                attribution: "© OpenStreetMap contributors, Tiles courtesy of OpenStreetMap France (CyclOSM)"
+                // One link per credit: MapLibre's attribution sheet gives each link its own
+                // tappable row, where a single plain string was cut off mid-text.
+                attribution: credits
+                    .map { "<a href=\"\($0.url.absoluteString)\">© \($0.name)</a>" }
+                    .joined(separator: " ")
             )
             let layer = MapLibreStyleDocument.Layer(id: "raster-tiles", source: "raster-tiles")
             return .generated(MapLibreStyleDocument(name: displayName, sources: ["raster-tiles": source], layers: [layer]))

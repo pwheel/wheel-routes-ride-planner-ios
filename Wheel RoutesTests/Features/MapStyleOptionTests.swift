@@ -56,6 +56,15 @@ struct MapStyleOptionTests {
         #expect(source.attribution.contains("OpenStreetMap"))
     }
 
+    /// MapLibre's attribution sheet shows one row per link, and truncated the old single plain
+    /// string mid-text. Each credit must be its own link so all three are readable and tappable.
+    @Test func cyclOSMAttributionLinksEachCredit() throws {
+        let source = try #require(try generatedDocument(.cyclOSM).sources["raster-tiles"])
+        for credit in MapStyleOption.cyclOSM.credits {
+            #expect(source.attribution.contains("<a href=\"\(credit.url.absoluteString)\">© \(credit.name)</a>"), "\(credit.name)")
+        }
+    }
+
     @Test func remoteSourceResolvesToItsOwnURL() throws {
         let url = URL(string: "https://example.org/style.json")!
         #expect(try MapLibreStyleSource.remote(url).resolveURL(temporaryFileName: "unused") == url)
@@ -120,6 +129,23 @@ struct MapStyleOptionTests {
     @Test func appleStylesNavigateInCyclOSM() {
         for option in [MapStyleOption.appleStandard, .appleHybrid, .appleSatellite] {
             #expect(option.navigationStyle == .cyclOSM)
+        }
+    }
+
+    // MARK: - Credits (release step A5)
+
+    @Test func osmStandardCreditsOpenFreeMapOpenMapTilesAndOSM() {
+        #expect(MapStyleOption.osmStandard.credits == [.openFreeMap, .openMapTiles, .openStreetMap])
+    }
+
+    @Test func cyclOSMCreditsCyclOSMOSMFranceAndOSM() {
+        #expect(MapStyleOption.cyclOSM.credits == [.cyclOSM, .openStreetMapFrance, .openStreetMap])
+    }
+
+    /// Navigation from an Apple style renders CyclOSM, so it must credit CyclOSM's providers.
+    @Test func everyNavigationStyleHasCredits() {
+        for option in MapStyleOption.allCases {
+            #expect(option.navigationStyle.credits.contains(.openStreetMap), "\(option)")
         }
     }
 }

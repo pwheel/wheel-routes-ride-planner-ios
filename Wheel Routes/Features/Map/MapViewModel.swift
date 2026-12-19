@@ -78,11 +78,36 @@ final class MapViewModel {
     /// it directly to know when the background fetch has completed.
     var biasCoordinate: CLLocationCoordinate2D?
 
-    init(apiClient: any APIClientProtocol, locationService: any LocationServiceProtocol, searchProvider: any LocationSearchProviding, initialSelectedPlan: RoutePlan = .balanced) {
+    /// True while the one-time safety notice should be shown before navigation starts.
+    var isPresentingSafetyNotice = false
+    private let safetyNotice: SafetyNoticeAcceptance
+
+    init(apiClient: any APIClientProtocol, locationService: any LocationServiceProtocol, searchProvider: any LocationSearchProviding, initialSelectedPlan: RoutePlan = .balanced, safetyNotice: SafetyNoticeAcceptance = SafetyNoticeAcceptance()) {
         self.apiClient = apiClient
         self.locationService = locationService
         self.searchProvider = searchProvider
         self.selectedPlan = initialSelectedPlan
+        self.safetyNotice = safetyNotice
+    }
+
+    /// Called when the rider taps Start. Returns `true` if navigation may go ahead. Until the
+    /// rider has accepted `SafetyNotice`, it presents the notice instead and returns `false`;
+    /// `acceptSafetyNotice()` then lets the caller continue.
+    func requestNavigationStart() -> Bool {
+        if safetyNotice.isAccepted { return true }
+        isPresentingSafetyNotice = true
+        return false
+    }
+
+    /// Records acceptance, so the notice never shows before navigation again.
+    func acceptSafetyNotice() {
+        safetyNotice.accept()
+        isPresentingSafetyNotice = false
+    }
+
+    /// Dismisses the notice without accepting it: the next Start shows it again.
+    func declineSafetyNotice() {
+        isPresentingSafetyNotice = false
     }
 
     /// Best-effort, one-shot: bias search results toward the device's location
