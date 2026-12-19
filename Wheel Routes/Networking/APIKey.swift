@@ -5,24 +5,17 @@ enum APIKey {
         case fileNotFound, empty
     }
 
-    static func load() throws -> String {
-        let name = Bundle.main.object(forInfoDictionaryKey: "APIKeyFileName") as? String
+    /// Each build configuration uses exactly one key file, with no fallback between them: a Release
+    /// build must never quietly ship the dev key. `scripts/check-release-api-key.sh` enforces this at build time.
+    static func load(from bundle: Bundle = .main) throws -> String {
+        let name = bundle.object(forInfoDictionaryKey: "APIKeyFileName") as? String
             ?? (ProcessInfo.processInfo.environment["CYCLESTREETS_ENV"] == "live"
                 ? "APIKey_live" : "APIKey_dev")
-        return try loadKey(named: name, devFallback: "APIKey_dev")
+        return try loadKey(named: name, in: bundle)
     }
 
-    /// Falls back to the dev key file when the resolved (live) file is missing or blank, since the
-    /// live file is gitignored outright and may not exist locally until a distinct production key is set.
-    private static func loadKey(named name: String, devFallback: String) throws -> String {
-        if let key = try? loadKey(named: name), !key.isEmpty {
-            return key
-        }
-        return try loadKey(named: devFallback)
-    }
-
-    private static func loadKey(named name: String) throws -> String {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "txt") else {
+    private static func loadKey(named name: String, in bundle: Bundle) throws -> String {
+        guard let url = bundle.url(forResource: name, withExtension: "txt") else {
             throw Error.fileNotFound
         }
         let key = (try String(contentsOf: url, encoding: .utf8))

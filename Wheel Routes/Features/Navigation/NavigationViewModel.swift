@@ -13,9 +13,11 @@ import Observation
 import UIKit
 
 /// Drives one turn-by-turn session over a `FerrostarCore`: starts it from an
-/// already-planned `Journey`, accepts automatic reroutes, surfaces reroute failures
-/// (which Ferrostar itself swallows), mirrors the mute state, and keeps the screen
-/// awake while active. One instance per session. `MapView` creates it when the
+/// already-planned `Journey`, reports when the rider is off route, re-plans only when the
+/// rider asks (`replan()`), mirrors the mute state, and keeps the screen awake while active.
+///
+/// Re-planning is manual on purpose: CycleStreets' API policy normally needs a paid key for
+/// apps that re-plan automatically during a route, so Ferrostar is never allowed to. One instance per session. `MapView` creates it when the
 /// rider taps Start.
 @Observable
 @MainActor
@@ -33,6 +35,8 @@ final class NavigationViewModel {
     private(set) var isMuted: Bool
     private(set) var rerouteErrorMessage: String?
     private(set) var startErrorMessage: String?
+    /// True from a Re-plan tap until its request finishes.
+    private(set) var isReplanning = false
     /// Latched the first time the trip completes, which also ends the session (see
     /// `handle(_:)`). Ending it clears `navigationState`, so this can't be derived from that.
     private(set) var hasArrived = false
@@ -46,6 +50,7 @@ final class NavigationViewModel {
     @ObservationIgnored private let coreDelegate = CoreDelegateProxy()
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
     @ObservationIgnored private var isActive = false
+    @ObservationIgnored private var replanTask: Task<Void, Never>?
 
     init(
         journey: Journey,
@@ -70,14 +75,6 @@ final class NavigationViewModel {
         )
 
         core.delegate = coreDelegate
-        coreDelegate.onRoutesLoaded = { [weak self] routes in self?.acceptReroute(routes) }
-        rerouteProvider.onFailure = { [weak self] _ in
-            Task { @MainActor in
-                // `stop()` cancels any in-flight reroute, which also surfaces as a failure.
-                guard let self, self.isActive else { return }
-                self.rerouteErrorMessage = Self.rerouteFailedMessage
-            }
-        }
         core.$state
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in self?.handle(state) }
@@ -109,6 +106,7 @@ final class NavigationViewModel {
     func stop() {
         guard isActive else { return }
         isActive = false
+        replanTask?.cancel()
         core.stopNavigation()
         setIdleTimerDisabled(false)
     }
@@ -117,8 +115,38 @@ final class NavigationViewModel {
         core.spokenInstructionObserver.toggleMute()
     }
 
-    func dismissRerouteError() {
+    /// Whether the rider's latest fix is too far from the route. Guidance stays on the
+    /// original route meanwhile, so they can rejoin it.
+    var isOffRoute: Bool {
+        guard case .deviation = navigationState?.currentDeviation else { return false }
+        return true
+    }
+
+    /// Sends one routing request from the rider's position to the remaining waypoints and,
+    /// if it succeeds, follows the new route. Does nothing (returns `nil`) unless the session
+    /// is active, the rider is off route and no re-plan is already in flight. A failure sets
+    /// `rerouteErrorMessage` and is never retried automatically. The returned task lets
+    /// callers await the outcome.
+    @discardableResult
+    func replan() -> Task<Void, Never>? {
+        guard isActive, isOffRoute, !isReplanning,
+              let waypoints = navigationState?.remainingWaypoints,
+              let location = locationProvider.lastLocation
+        else { return nil }
+        isReplanning = true
         rerouteErrorMessage = nil
+        let core = core
+        let task = Task { [weak self] in
+            let result: Result<[Route], Error>
+            do {
+                result = .success(try await core.getRoutes(initialLocation: location, waypoints: waypoints))
+            } catch {
+                result = .failure(error)
+            }
+            self?.finishReplan(with: result)
+        }
+        replanTask = task
+        return task
     }
 
     nonisolated static func isComplete(_ tripState: TripState?) -> Bool {
@@ -140,9 +168,8 @@ final class NavigationViewModel {
 
     private func handle(_ state: NavigationState?) {
         navigationState = state
-        // A failed-reroute banner is stale once a new recalculation starts (it would otherwise
-        // hide "Recalculating route…") or once the rider is back on the route.
-        if state?.isCalculatingNewRoute == true || state?.currentDeviation == .noDeviation {
+        // A failed re-plan's message is stale once the rider is back on the route.
+        if state?.currentDeviation == .noDeviation {
             rerouteErrorMessage = nil
         }
         // Ferrostar's `.complete` doesn't stop GPS or speech, so end the session here rather
@@ -153,11 +180,14 @@ final class NavigationViewModel {
         }
     }
 
-    private func acceptReroute(_ routes: [Route]) {
-        guard isActive, let route = routes.first else { return }
+    private func finishReplan(with result: Result<[Route], Error>) {
+        isReplanning = false
+        replanTask = nil
+        // `stop()` during the request cancels it; a late result must not revive the session.
+        guard isActive else { return }
         do {
+            guard let route = try result.get().first else { throw WheelRoutesRerouteError.noDestination }
             try core.startNavigation(route: route)
-            rerouteErrorMessage = nil
         } catch {
             rerouteErrorMessage = Self.rerouteFailedMessage
         }
@@ -179,24 +209,19 @@ final class NavigationViewModel {
     }
 }
 
-/// Ferrostar 0.57.0 calls `core(_:loadedAlternateRoutes:)` from an unstructured `Task`,
-/// possibly off the main actor, so this nonisolated shim hops to the main actor before
-/// forwarding. It always requests a reroute on deviation.
+/// Tells Ferrostar never to re-plan by itself on deviation: re-planning is manual
+/// (`NavigationViewModel.replan()`). Without a delegate, Ferrostar 0.57.0 would fetch and
+/// accept a new route automatically.
 private nonisolated final class CoreDelegateProxy: FerrostarCoreDelegate {
-    var onRoutesLoaded: (@MainActor ([Route]) -> Void)?
-
     func core(_: FerrostarCore, didStartWith _: Route) {}
 
     func core(
         _: FerrostarCore,
         correctiveActionForDeviation _: DeviationKind,
-        remainingWaypoints waypoints: [Waypoint]
+        remainingWaypoints _: [Waypoint]
     ) -> CorrectiveAction {
-        .getNewRoutes(waypoints: waypoints)
+        .doNothing
     }
 
-    func core(_: FerrostarCore, loadedAlternateRoutes routes: [Route]) {
-        let handler = onRoutesLoaded
-        Task { @MainActor in handler?(routes) }
-    }
+    func core(_: FerrostarCore, loadedAlternateRoutes _: [Route]) {}
 }

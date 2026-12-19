@@ -96,62 +96,101 @@ final class NavigationViewModelTests {
         #expect(idleTimerCalls.isEmpty)
     }
 
-    @Test func failedRerouteShowsABannerAndKeepsNavigating() async throws {
-        client.shouldThrow = URLError(.notConnectedToInternet)
+    /// Starts a session on High Street and rides ~100 km off the route. Ferrostar judges
+    /// deviation from the previous fix, so the second off-route fix is the one it flags.
+    private func startAndLeaveTheRoute() async throws -> (NavigationViewModel, ManualLocationProvider) {
         let provider = ManualLocationProvider(location: fix(lat: 52.20, lng: 0.10))
         let vm = makeViewModel(locationProvider: provider)
         vm.start()
         try await waitUntil { vm.navigationState != nil }
-        // Ferrostar judges deviation from the previous fix, so the second off-route fix is the
-        // one that triggers the (failing) reroute.
         try await send(farOffRoute, via: provider, to: vm)
         try await send(fix(lat: 51.5, lng: -0.91), via: provider, to: vm)
-        try await waitUntil { vm.rerouteErrorMessage != nil }
-        #expect(vm.rerouteErrorMessage == NavigationViewModel.rerouteFailedMessage)
-        #expect(vm.navigationState != nil)
-        vm.dismissRerouteError()
+        try await waitUntil { vm.isOffRoute }
+        return (vm, provider)
+    }
+
+    /// The single segment `MockAPIClient.makeJourney()` returns starts here.
+    private let replannedStart = GeographicCoordinate(lat: 52.2054, lng: 0.1132)
+
+    @Test func leavingTheRouteSendsNoRequestUntilReplanIsTapped() async throws {
+        let (vm, _) = try await startAndLeaveTheRoute()
+        // Ferrostar asks its delegate for a corrective action in the same main-queue block that
+        // flags the deviation, before the view model sees that state, so any automatic request
+        // would already have been sent.
+        #expect(client.planJourneyCalls.isEmpty)
+        #expect(!vm.isReplanning)
+        #expect(vm.navigationState?.routeGeometry.first == GeographicCoordinate(lat: 52.20, lng: 0.10))
+        vm.stop()
+    }
+
+    @Test func replanSendsOneRequestAndFollowsTheNewRoute() async throws {
+        let (vm, _) = try await startAndLeaveTheRoute()
+        var replanningWhileInFlight: Bool?
+        client.onPlanJourney = {
+            replanningWhileInFlight = vm.isReplanning
+            vm.replan()   // a second tap while the first request is in flight
+        }
+        await vm.replan()?.value
+        try await waitUntil { vm.navigationState?.routeGeometry.first == replannedStart }
+        #expect(client.planJourneyCalls.count == 1)
+        #expect(client.planJourneyCalls.first?.plan == .quietest)
+        #expect(replanningWhileInFlight == true)
+        #expect(!vm.isReplanning)
         #expect(vm.rerouteErrorMessage == nil)
         vm.stop()
     }
 
-    @Test func rejoiningTheRouteClearsAFailedRerouteBanner() async throws {
+    @Test func failedReplanShowsTheErrorKeepsNavigatingAndAllowsAnotherTap() async throws {
         client.shouldThrow = URLError(.notConnectedToInternet)
-        let provider = ManualLocationProvider(location: fix(lat: 52.20, lng: 0.10))
-        let vm = makeViewModel(locationProvider: provider)
-        vm.start()
-        try await waitUntil { vm.navigationState != nil }
-        // Ferrostar judges deviation from the previous fix, so the second off-route fix is the
-        // one that triggers the (failing) reroute.
-        try await send(fix(lat: 51.5, lng: -0.9), via: provider, to: vm)
-        try await send(fix(lat: 51.5, lng: -0.91), via: provider, to: vm)
-        // `isCalculatingNewRoute` returning to false means the core has also started its
-        // recalculation cooldown, so the next fix can't trigger another (failing) reroute.
-        try await waitUntil { vm.rerouteErrorMessage != nil && vm.navigationState?.isCalculatingNewRoute == false }
+        let (vm, _) = try await startAndLeaveTheRoute()
+        await vm.replan()?.value
+        #expect(vm.rerouteErrorMessage == NavigationViewModel.rerouteFailedMessage)
+        #expect(vm.navigationState != nil)
+        #expect(vm.isOffRoute)
+        #expect(!vm.isReplanning)
+        #expect(client.planJourneyCalls.count == 1)
+
+        await vm.replan()?.value
+        #expect(client.planJourneyCalls.count == 2)
+        vm.stop()
+    }
+
+    @Test func rejoiningTheRouteClearsTheOffRouteStateAndError() async throws {
+        client.shouldThrow = URLError(.notConnectedToInternet)
+        let (vm, provider) = try await startAndLeaveTheRoute()
+        await vm.replan()?.value
         #expect(vm.rerouteErrorMessage == NavigationViewModel.rerouteFailedMessage)
 
         // Back on High Street. The first fix is still judged against the off-route one; the
         // second reports no deviation.
         try await send(fix(lat: 52.20, lng: 0.10), via: provider, to: vm)
         try await send(fix(lat: 52.205, lng: 0.105), via: provider, to: vm)
-        #expect(vm.navigationState?.currentDeviation == .noDeviation)
+        #expect(!vm.isOffRoute)
         #expect(vm.rerouteErrorMessage == nil)
         vm.stop()
     }
 
-    @Test func successfulRerouteSwitchesToTheReplannedRoute() async throws {
-        let replanned = client.makeJourney()   // single segment starting at (52.2054, 0.1132)
-        client.journeyToReturn = replanned
-        let provider = ManualLocationProvider(location: fix(lat: 52.20, lng: 0.10))
-        let vm = makeViewModel(locationProvider: provider)
+    @Test func replanDoesNothingWhileOnRoute() async throws {
+        let vm = makeViewModel()
         vm.start()
         try await waitUntil { vm.navigationState != nil }
-        // As above: the second off-route fix is the one that triggers the reroute.
-        try await send(farOffRoute, via: provider, to: vm)
-        try await send(fix(lat: 51.5, lng: -0.91), via: provider, to: vm)
-        try await waitUntil { vm.navigationState?.routeGeometry.first == GeographicCoordinate(lat: 52.2054, lng: 0.1132) }
-        #expect(client.planJourneyCalls.first?.plan == .quietest)
-        #expect(vm.rerouteErrorMessage == nil)
+        #expect(!vm.isOffRoute)
+        #expect(vm.replan() == nil)
+        #expect(client.planJourneyCalls.isEmpty)
+        #expect(!vm.isReplanning)
         vm.stop()
+    }
+
+    @Test func stopDuringReplanIgnoresTheResult() async throws {
+        let (vm, _) = try await startAndLeaveTheRoute()
+        client.onPlanJourney = { vm.stop() }
+        await vm.replan()?.value
+        #expect(!vm.isReplanning)
+        #expect(vm.rerouteErrorMessage == nil)
+        try await waitUntil { vm.navigationState == nil }
+        // A late `startNavigation` would publish a new state after the nil one.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(vm.navigationState == nil)
     }
 
     @Test func muteStateStartsFromThePersistedValueAndFollowsToggles() async throws {

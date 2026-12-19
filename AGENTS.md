@@ -30,7 +30,7 @@ xcodebuild test -project "Wheel Routes.xcodeproj" -scheme "Wheel Routes" -destin
 ## Secrets
 
 - Real API key: `Wheel Routes/Resources/APIKey_dev.txt`, protected via `git update-index --skip-worktree` — not `.gitignore`. Never `git add -f` it or drop the skip-worktree flag.
-- `APIKey_live.txt` is gitignored outright, used for release builds only.
+- `APIKey_live.txt` is gitignored outright, used for release builds only. A Release build fails if it is missing, blank or holds the placeholder; there is no fallback to the dev key. See `docs/RELEASING.md`.
 - **New-worktree gotcha:** `skip-worktree` is per-checkout, so a freshly created worktree checks out the tracked *placeholder* value (`YOUR_API_KEY_HERE`), not the real key from another checkout's working tree. Symptom: every live API call (search, journey planning) fails, and — because the API's error JSON (`{"error": "No valid API key..."}`) doesn't match the expected response shape — it surfaces as a generic decode error ("The data couldn't be read because it was missing") rather than an obviously key-related message. Fix: `cp` the real key file in from another checkout with the real key set, then re-run `git update-index --skip-worktree` on the copy in the new worktree.
 
 ## Branching
