@@ -125,7 +125,8 @@ that coordinate.
 `PhotonLocationSearchProvider` is the real implementation:
 `PhotonEndpoint.search(query:near:)` builds the request URL
 (`GET https://photon.komoot.io/api/` with `q`, `limit=6`, and `lat`/`lon`
-when biasing), `PhotonGeocoderDecoder.decode(_:)` parses the GeoJSON
+when biasing, rounded to two decimal places, about 1 km, so Photon only
+gets an approximate position: release step A5, stated in `PRIVACY.md`), `PhotonGeocoderDecoder.decode(_:)` parses the GeoJSON
 `FeatureCollection` response into `[Place]` (`name` falls back to `street`
 then a literal "Unknown location"; `near` is assembled from
 `city`/`district`/`county`/`state`/`country`, skipping whichever Photon
