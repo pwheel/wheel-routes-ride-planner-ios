@@ -2,7 +2,7 @@
 
 **Issues:** GitHub #8 (heart to save to favourites), #14 (favourites when tapping search), #30 (recent routes). #34 (choose on map) is out of scope.
 **Date:** 2026-12-19
-**Status:** Draft, awaiting Paul's approval
+**Status:** Approved by Paul, 2026-12-19. Implementation plans not yet written (see Constraints)
 **Release stage:** Stage B of [`2026-12-12-app-store-release-design.md`](2026-12-12-app-store-release-design.md) (on branch `docs/app-store-release-spec` until merged). The public launch (Stage C) waits for this.
 
 ## Intent
