@@ -103,7 +103,8 @@ struct HomePanel: View {
     }
 
     private var recentSection: some View {
-        section("Recent trips", showsSeeAll: recents.trips.count > RecentTrip.homeCount,
+        // "See all" whenever there are any: the full list is where trips are deleted one by one.
+        section("Recent trips", showsSeeAll: !recents.trips.isEmpty,
                 seeAll: .seeAllRecents) {
             if recents.homeTrips.isEmpty {
                 emptyLine("Trips you plan will appear here")
@@ -115,7 +116,8 @@ struct HomePanel: View {
     }
 
     private var favouriteSection: some View {
-        section("Favourite trips", showsSeeAll: favourites.routes.count > favourites.homeRoutes.count,
+        // "See all" whenever there are any: the full list is where favourites are renamed and deleted.
+        section("Favourite trips", showsSeeAll: !favourites.routes.isEmpty,
                 seeAll: .seeAllFavourites) {
             if favourites.homeRoutes.isEmpty {
                 emptyLine("Tap ♥ on a route to keep it here")

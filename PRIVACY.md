@@ -13,7 +13,7 @@ Wheel Routes is a free iPhone app for planning cycle routes and following them w
 
 - **Favourite trips** (routes you keep with the heart): a name, the names of its start and end if they were known, the route type, its distance and time, and the CycleStreets route number used to reload it.
 - **Places** (places you save, including Home and Work): the name you give each one, its position, and whether you marked it as Home or Work.
-- **Recent trips:** the names and positions of the destination and start of routes you've planned, and when you planned them. This is a record of where you've been going, and it stays on your phone. At most 10 are kept, and the oldest drops off when there are more. You can delete them one by one from the list of recent trips, or clear them all in Settings.
+- **Recent trips:** the names and positions of the destination and start of routes you've planned, and when you planned them. This is a record of where you've been going, and it stays on your phone. At most 10 are kept, and the oldest drops off when there are more. You can delete them one by one from the list of recent trips (Recent trips → See all on the home screen), or clear them all in Settings.
 - **Settings:** your default route type, units, chosen map style, whether navigation voice is muted, and whether you've accepted the safety notice.
 - **Map tiles:** the map library keeps recently viewed map images on the phone so they load faster.
 
