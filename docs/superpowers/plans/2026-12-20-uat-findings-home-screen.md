@@ -1,0 +1,88 @@
+# UAT Findings: Home screen, favourites and recent trips (Stage B)
+
+> Source plan: [`2026-12-19-home-screen-favourites-recents.md`](./2026-12-19-home-screen-favourites-recents.md)
+> Source design: [`2026-12-19-home-screen-favourites-recents-design.md`](../specs/2026-12-19-home-screen-favourites-recents-design.md)
+> Found during Paul's manual walkthrough of the Stage B branch (`claude/stage-b-build-c4b5e0`), 2026-12-20, before merge.
+
+**For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement these fixes. Use TDD where a fix has testable logic (for example card-state transitions, or a camera-follow decision). Pure SwiftUI layout and gesture changes are build-verify-only, matching the source plan, and get a simulator check.
+
+**Most of these change the approved design rather than fix a bug.** Items 1, 2, 5 and 6 replace the fixed home panel and fixed route card with collapsible, draggable cards. The design says the panel is "fixed (not a draggable sheet)". Item 3 reverses the elevation scrubber design's "the map doesn't move" decision. Item 4 adds a second way to add a place, beside the design's search-result bookmark. Update the design and `docs/SPEC.md` in the same commits as each change.
+
+**Status key:** ⬜ Open · 🔶 In progress · ✅ Resolved
+
+---
+
+## Route screen
+
+### 1. Tapping the map collapses the route card
+
+**Status:** ⬜ Open
+
+**Reported:** Tapping the map on the Route screen should collapse the route card, so most of the screen is map. The collapsed card shows only the route type picker (Quietest, Balanced, Fastest), the heart and the Start button. Dragging the card up shows all of it again.
+
+**Notes:**
+- The map already reports taps through `RouteMapView` (used to pick a route by tapping its line). A tap on a route line must still select that route. Decide whether it also collapses the card.
+- When the card collapses, the map's content inset changes. The route should reframe into the larger map area, or at least stay visible.
+- In landscape the card sits beside the map. Decide whether collapsing applies there too.
+
+### 2. Pulling down on the route card collapses it
+
+**Status:** ⬜ Open
+
+**Reported:** Pulling down on the route card should also collapse it, to the same collapsed state as item 1.
+
+**Notes:** Item 1 and item 2 share one collapsed state, so build them together. The elevation scrubber's horizontal drag inside the card must keep working, and must not be read as a vertical card drag.
+
+### 3. The map doesn't follow the elevation scrubber off-screen
+
+**Status:** ⬜ Open
+
+**Reported:** When the scrubbed point on the route is outside the visible map, the map doesn't pan to follow the distance/elevation scrubber.
+
+**Notes:**
+- This is working as designed today. The elevation scrubber design says "The map doesn't move. No panning or zooming to follow the marker, even if it's off-screen (user decision)." This UAT item reverses that decision.
+- The scrubber design also says "The drag must never pan the map underneath it", meaning the user's drag must not move the map. Moving the camera on purpose to keep the marker in view is a different thing. It should be gentle: pan only when the marker would leave the area clear of the card and controls, rather than re-centring on every step.
+- More likely to show up once item 1 exists. A collapsed card leaves more map, but the scrubber is only visible when the card is expanded.
+
+## Places
+
+### 4. Add a new Place from the Places screen
+
+**Status:** ⬜ Open
+
+**Reported:** It doesn't seem possible to add a Place that isn't Home or Work. The Places screen should have a way to add one.
+
+**Notes:**
+- Today a place can be added another way, as the design intended: search for it in "Where to?" and tap the bookmark on a result ("Location Saved"). That path isn't discoverable from the Places screen.
+- The likely shape is an add (+) button on the Places screen that opens `PlaceSearchView` for choosing a place, saves the chosen result, and comes back. Decide whether it asks for a name, or uses the search result's name and relies on Rename.
+
+## Home screen
+
+### 5. Flick up to expand the home panel to two-thirds of the screen
+
+**Status:** ⬜ Open
+
+**Reported:** Flicking up on the home card should expand it to fill up to two-thirds of the screen. Pulling down returns it to its original size.
+
+### 6. Pull down to minimise the home panel
+
+**Status:** ⬜ Open
+
+**Reported:** Pulling down on the home card should minimise it, so more of the map is visible.
+
+**Notes (items 5 and 6):**
+- Together these give the home panel three heights: minimised, the current height, and expanded (up to two-thirds). Pulling down from expanded goes back to the current height, and pulling down again minimises it.
+- Decide what the minimised panel keeps showing. At least the "Where to?" field is likely.
+- Build items 1, 2, 5 and 6 on one shared card component, so the route card and home panel drag the same way. Each height change updates the map's content inset, which keeps the location dot and route clear of the card.
+- In landscape the panel sits beside the map. Decide whether the heights apply there.
+- The panel already scrolls when its content doesn't fit, for large text sizes. Scrolling inside the panel and dragging the panel must not fight each other.
+
+## All screens
+
+### 7. The map doesn't reach the top corners of the screen
+
+**Status:** ⬜ Open
+
+**Reported:** On every screen, the map doesn't cover the top corners of the screen. Citymapper's map covers the whole top of the screen, so this should be possible.
+
+**Notes:** Not investigated yet. The likely cause is the map respecting the top safe area or the navigation bar's background. Check `MapView`/`RouteMapView` for the top `ignoresSafeArea` edge and the `NavigationStack` toolbar background, and keep the top controls (gear, back, map style buttons) inside the safe area. Check both map engines (MapLibre and Apple).
