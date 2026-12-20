@@ -1,48 +1,15 @@
 import SwiftUI
 
+/// The app shell: one navigation stack rooted at the home screen. Everything else (search,
+/// Places, recent and favourite trips, Settings, Itinerary) is pushed from `MapView`.
 struct RootView: View {
     @Environment(\.apiClient) private var apiClient
     @Environment(\.locationService) private var locationService
     @Environment(\.locationSearchProvider) private var locationSearchProvider
-    @State private var selectedTab: Tab = .map
-    @State private var pendingMapJourney: Journey?
-    @State private var pendingPlaceSelection: PendingPlaceSelection?
-
-    enum Tab { case map, saved, settings }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            NavigationStack {
-                MapView(apiClient: apiClient, locationService: locationService, locationSearchProvider: locationSearchProvider, pendingJourney: $pendingMapJourney, pendingPlaceSelection: $pendingPlaceSelection)
-            }
-            .tabItem { Label("Map", systemImage: "map") }
-            .tag(Tab.map)
-
-            NavigationStack {
-                List {
-                    NavigationLink("Saved Routes") {
-                        SavedRoutesView(apiClient: apiClient) { journey in
-                            pendingMapJourney = journey
-                            selectedTab = .map
-                        }
-                    }
-                    NavigationLink("Saved Locations") {
-                        SavedLocationsView { place, role in
-                            pendingPlaceSelection = PendingPlaceSelection(place: place, role: role)
-                            selectedTab = .map
-                        }
-                    }
-                }
-                .navigationTitle("Saved")
-            }
-            .tabItem { Label("Saved", systemImage: "bookmark") }
-            .tag(Tab.saved)
-
-            NavigationStack {
-                SettingsView()
-            }
-            .tabItem { Label("Settings", systemImage: "gear") }
-            .tag(Tab.settings)
+        NavigationStack {
+            MapView(apiClient: apiClient, locationService: locationService, locationSearchProvider: locationSearchProvider)
         }
     }
 }

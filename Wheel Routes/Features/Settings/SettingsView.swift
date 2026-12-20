@@ -3,6 +3,12 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("defaultRoutePlan") private var defaultRoutePlan = RoutePlan.balanced.rawValue
     @AppStorage("useMetric") private var useMetric = true
+    let recents: RecentTripsViewModel
+    @State private var isConfirmingClearRecents = false
+
+    init(recents: RecentTripsViewModel) {
+        self.recents = recents
+    }
 
     var body: some View {
         Form {
@@ -15,6 +21,19 @@ struct SettingsView: View {
             }
             Section("Units") {
                 Toggle("Use metric (km)", isOn: $useMetric)
+            }
+            Section {
+                Button("Clear recent trips", role: .destructive) { isConfirmingClearRecents = true }
+                    .disabled(recents.trips.isEmpty)
+                    .confirmationDialog("Clear all recent trips?", isPresented: $isConfirmingClearRecents,
+                                        titleVisibility: .visible) {
+                        Button("Clear", role: .destructive) { recents.clearAll() }
+                        Button("Cancel", role: .cancel) {}
+                    }
+            } header: {
+                Text("Recent trips")
+            } footer: {
+                Text("Recent trips are kept only on this iPhone.")
             }
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.appVersionString)

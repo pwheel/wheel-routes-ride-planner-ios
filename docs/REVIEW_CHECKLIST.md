@@ -16,7 +16,7 @@ Ask: did this change do any of the following? If yes, update the relevant sectio
 - [ ] Changed a public ViewModel method's signature or behavior (what it does, when it sets error state, what triggers it)
 - [ ] Added, removed, or changed a CycleStreets API endpoint call, request shape, or response decoding
 - [ ] Changed the persistence schema (fields on `SavedRoute`/`SavedLocation`, or how/where data is stored)
-- [ ] Introduced or changed a cross-cutting pattern worth reusing elsewhere (e.g. the cross-tab hand-off pattern)
+- [ ] Introduced or changed a cross-cutting pattern worth reusing elsewhere (e.g. the single navigation stack: a `HomeDestination` case plus a callback)
 - [ ] Closed a gap in "Known limitations / roadmap" or "Test coverage" gaps listed in SPEC.md
 
 If none of the above apply, no SPEC.md change is needed — say so explicitly rather than skipping the check silently.

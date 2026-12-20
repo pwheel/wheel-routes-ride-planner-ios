@@ -1,20 +1,23 @@
 import SwiftUI
 
+/// The full list of favourite trips ("See all" on the home panel), with swipe to delete and rename.
 struct SavedRoutesView: View {
-    @State private var vm: SavedRoutesViewModel
+    let favourites: SavedRoutesViewModel
+    let onSelect: (SavedRoute) -> Void
     @AppStorage("useMetric") private var useMetric = true
-    let onJourneyLoaded: (Journey) -> Void
+    @State private var renaming: SavedRoute?
+    @State private var newName = ""
 
-    init(apiClient: any APIClientProtocol, onJourneyLoaded: @escaping (Journey) -> Void) {
-        _vm = State(initialValue: SavedRoutesViewModel(apiClient: apiClient))
-        self.onJourneyLoaded = onJourneyLoaded
+    init(favourites: SavedRoutesViewModel, onSelect: @escaping (SavedRoute) -> Void) {
+        self.favourites = favourites
+        self.onSelect = onSelect
     }
 
     var body: some View {
         List {
-            ForEach(vm.routes) { route in
+            ForEach(favourites.routes) { route in
                 Button {
-                    Task { await vm.reload(route: route) }
+                    onSelect(route)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(route.name).font(.headline)
@@ -34,27 +37,31 @@ struct SavedRoutesView: View {
                     .padding(.vertical, 4)
                 }
                 .foregroundStyle(.primary)
+                .swipeActions {
+                    Button("Delete", role: .destructive) { favourites.delete(route) }
+                    Button("Rename") {
+                        newName = route.name
+                        renaming = route
+                    }
+                    .tint(.blue)
+                }
             }
-            .onDelete(perform: vm.delete)
         }
-        .navigationTitle("Saved Routes")
-        .toolbar { EditButton() }
-        .onAppear { vm.load() }
         .overlay {
-            if vm.isLoading { ProgressView().scaleEffect(1.5) }
+            if favourites.routes.isEmpty {
+                ContentUnavailableView("No Favourite Trips", systemImage: "heart",
+                                       description: Text("Tap ♥ on a route to keep it here"))
+            }
         }
-        .onChange(of: vm.loadedJourney) { _, newValue in
-            guard let journey = newValue else { return }
-            onJourneyLoaded(journey)
-            vm.loadedJourney = nil
-        }
-        .alert("Error", isPresented: Binding(
-            get: { vm.errorMessage != nil },
-            set: { if !$0 { vm.errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) { vm.errorMessage = nil }
-        } message: {
-            Text(vm.errorMessage ?? "")
+        .navigationTitle("Favourite Trips")
+        .onAppear { favourites.load() }
+        .alert("Rename Trip", isPresented: Binding(
+            get: { renaming != nil },
+            set: { if !$0 { renaming = nil } }
+        ), presenting: renaming) { route in
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { favourites.rename(route, to: newName) }
         }
     }
 }

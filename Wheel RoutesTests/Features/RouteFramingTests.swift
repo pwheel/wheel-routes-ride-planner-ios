@@ -20,6 +20,10 @@ struct RouteFramingTests {
 
     /// Where `coordinate` lands on screen when `framing.region` fills a view of `mapSize`.
     private func screenPoint(of coordinate: CLLocationCoordinate2D, in framing: RouteFraming) -> CGPoint {
+        screenPoint(of: coordinate, in: framing, mapSize: mapSize)
+    }
+
+    private func screenPoint(of coordinate: CLLocationCoordinate2D, in framing: RouteFraming, mapSize: CGSize) -> CGPoint {
         let region = framing.region
         let topLeft = MKMapPoint(CLLocationCoordinate2D(
             latitude: region.center.latitude + region.span.latitudeDelta / 2,
@@ -147,26 +151,92 @@ struct RouteFramingTests {
 
     // MARK: - Obstruction measuring
 
-    @Test func obstructionsMeasureFromTheMapEdges() {
-        // The map runs under the tab bar, so the bottom overlay ends above the map's bottom edge.
+    @Test func fullWidthCardObstructsTheBottom() {
+        // The map runs under the home indicator, so the card ends above the map's bottom edge.
         let insets = RouteFraming.obstructions(
-            mapFrame: CGRect(x: 0, y: 100, width: 402, height: 774),
-            topOverlayFrame: CGRect(x: 0, y: 100, width: 402, height: 110),
-            bottomOverlayFrame: CGRect(x: 0, y: 600, width: 402, height: 190)
+            mapFrame: CGRect(x: 0, y: 116, width: 402, height: 758),
+            cardFrame: CGRect(x: 0, y: 600, width: 402, height: 240)
         )
-        #expect(insets.top == 110)
+        #expect(insets.top == 0)
         #expect(insets.bottom == 274)
         #expect(insets.left == 0)
         #expect(insets.right == 0)
     }
 
+    @Test func sideDockedCardObstructsTheLeft() {
+        // Landscape: the card is docked on the left, at most 440 pt wide, and runs the map's height.
+        let insets = RouteFraming.obstructions(
+            mapFrame: CGRect(x: 0, y: 68, width: 874, height: 334),
+            cardFrame: CGRect(x: 62, y: 120, width: 440, height: 282)
+        )
+        #expect(insets.left == 502)
+        #expect(insets.bottom == 0)
+        #expect(insets.top == 0)
+        #expect(insets.right == 0)
+    }
+
+    @Test func sideDockedCardKeepsTheRouteInTheClearArea() throws {
+        let map = CGRect(x: 0, y: 68, width: 874, height: 334)
+        let insets = RouteFraming.obstructions(
+            mapFrame: map,
+            cardFrame: CGRect(x: 62, y: 120, width: 440, height: 282)
+        )
+        let landscape = map.size
+        let framing = try #require(RouteFraming(coordinates: eastWestRoute, mapSize: landscape, obstructions: insets))
+        // The route keeps the map's full height and stays clear of the card. The card takes 57% of
+        // the width, so `minimumClearFraction` may shrink the margin beside it, but no more.
+        #expect(framing.edgePadding.top == RouteFraming.margin)
+        #expect(framing.edgePadding.bottom == RouteFraming.margin)
+        #expect(framing.edgePadding.left >= 502 - RouteFraming.margin)
+        for coordinate in eastWestRoute {
+            #expect(screenPoint(of: coordinate, in: framing, mapSize: landscape).x >= 502 - RouteFraming.margin - 0.5)
+        }
+    }
+
+    @Test func mapControlsObstructTheRight() {
+        let insets = RouteFraming.obstructions(
+            mapFrame: CGRect(x: 0, y: 116, width: 402, height: 758),
+            cardFrame: CGRect(x: 0, y: 600, width: 402, height: 240),
+            controlsFrame: CGRect(x: 330, y: 450, width: 56, height: 134)
+        )
+        #expect(insets.right == 72)
+        #expect(insets.bottom == 274)
+    }
+
+    @Test func unmeasuredOverlaysGiveNoObstruction() {
+        let insets = RouteFraming.obstructions(
+            mapFrame: CGRect(x: 0, y: 116, width: 402, height: 758),
+            cardFrame: .zero
+        )
+        #expect(insets == .zero)
+    }
+
     @Test func overlaysOutsideTheMapGiveNoObstruction() {
         let insets = RouteFraming.obstructions(
             mapFrame: CGRect(x: 0, y: 100, width: 402, height: 500),
-            topOverlayFrame: CGRect(x: 0, y: 0, width: 402, height: 50),
-            bottomOverlayFrame: CGRect(x: 0, y: 700, width: 402, height: 50)
+            cardFrame: CGRect(x: 0, y: 700, width: 402, height: 50),
+            controlsFrame: CGRect(x: 500, y: 300, width: 56, height: 100)
         )
-        #expect(insets.top == 0)
-        #expect(insets.bottom == 0)
+        #expect(insets == .zero)
+    }
+
+    @Test func barsAboveAFullScreenMapObstructTheTop() {
+        // The map runs up under the status bar and navigation bar, which end at y = 116.
+        let insets = RouteFraming.obstructions(
+            mapFrame: CGRect(x: 0, y: 0, width: 402, height: 874),
+            cardFrame: CGRect(x: 0, y: 600, width: 402, height: 240),
+            contentTop: 116
+        )
+        #expect(insets.top == 116)
+        #expect(insets.bottom == 274)
+    }
+
+    @Test func barsAboveTheMapObstructNothing() {
+        let insets = RouteFraming.obstructions(
+            mapFrame: CGRect(x: 0, y: 116, width: 402, height: 758),
+            cardFrame: .zero,
+            contentTop: 116
+        )
+        #expect(insets == .zero)
     }
 }

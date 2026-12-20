@@ -1,6 +1,6 @@
 # Wheel Routes privacy policy
 
-_Last updated: 19 December 2026_
+_Last updated: 20 December 2026_
 
 Wheel Routes is a free iPhone app for planning cycle routes and following them with turn-by-turn navigation. It's written and published by Paul Wheeler, and its source code is public at <https://github.com/pwheel/wheel-routes-ride-planner-ios>.
 
@@ -11,8 +11,9 @@ Wheel Routes is a free iPhone app for planning cycle routes and following them w
 
 ## What stays on your phone
 
-- **Saved routes:** a name, the route type, its distance and time, and the CycleStreets route number used to reload it.
-- **Saved locations:** the name you give each one and its position.
+- **Favourite trips** (routes you keep with the heart): a name, the names of its start and end if they were known, the route type, its distance and time, and the CycleStreets route number used to reload it.
+- **Places** (places you save, including Home and Work): the name you give each one, its position, and whether you marked it as Home or Work.
+- **Recent trips:** the names and positions of the destination and start of routes you've planned, and when you planned them. This is a record of where you've been going, and it stays on your phone. At most 10 are kept, and the oldest drops off when there are more. You can delete them one by one from the list of recent trips (Recent trips → See all on the home screen), or clear them all in Settings.
 - **Settings:** your default route type, units, chosen map style, whether navigation voice is muted, and whether you've accepted the safety notice.
 - **Map tiles:** the map library keeps recently viewed map images on the phone so they load faster.
 
@@ -20,7 +21,7 @@ None of this is sent anywhere by Wheel Routes. It's removed when you delete the 
 
 ## Location
 
-Wheel Routes asks to use your location only while you're using the app. It's used to show where you are on the map, to plan a route from or to where you are, to guide you during navigation, and to put nearby search results first. Navigation only runs while the app is open on screen. The app never uses your location in the background.
+Wheel Routes asks to use your location only while you're using the app. It's used to show where you are on the map, to plan a route from where you are, to guide you during navigation, and to put nearby search results first. Navigation only runs while the app is open on screen. The app never uses your location in the background.
 
 ## What is sent to other services
 
@@ -30,13 +31,13 @@ Every request to an online service includes your phone's IP address and the stan
 
 [CycleStreets](https://www.cyclestreets.net) plans the routes. When you plan a route, Wheel Routes sends CycleStreets:
 
-- the start and end points (your exact position, if you chose Current Location),
+- the start and end points (your exact position, when the trip starts from your current location),
 - the route type (quietest, balanced or fastest),
 - the app's key, which identifies the Wheel Routes app, not you.
 
-If you tap **Re-plan** during navigation, your current position and the destination are sent the same way. When you reload a saved route or export one as GPX, the app sends the route's number.
+If you tap **Re-plan** during navigation, your current position and the destination are sent the same way. When you open a favourite trip or export a route as GPX, the app sends the route's number.
 
-**CycleStreets keeps the routes it plans.** That's how a saved route can be reloaded later from its number. See the [CycleStreets privacy policy](https://www.cyclestreets.net/privacy/).
+**CycleStreets keeps the routes it plans.** That's how a favourite trip can be reloaded later from its number. See the [CycleStreets privacy policy](https://www.cyclestreets.net/privacy/).
 
 ### Photon (place search)
 
