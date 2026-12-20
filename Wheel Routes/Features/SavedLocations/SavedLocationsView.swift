@@ -1,16 +1,21 @@
 import SwiftUI
 
 /// The Places list: saved places, Home and Work marked with a house or briefcase. Tapping one
-/// reports it through `onSelect`; swipe to delete or rename.
-struct SavedLocationsView: View {
+/// reports it through `onSelect`; swipe to delete or rename. The + button pushes the host's
+/// add-place screen (`addPlace`), which calls its `done` argument to come back here.
+struct SavedLocationsView<AddPlace: View>: View {
     let places: SavedLocationsViewModel
     let onSelect: (SavedLocation) -> Void
+    let addPlace: (_ done: @escaping () -> Void) -> AddPlace
     @State private var renaming: SavedLocation?
     @State private var newName = ""
+    @State private var isAddingPlace = false
 
-    init(places: SavedLocationsViewModel, onSelect: @escaping (SavedLocation) -> Void) {
+    init(places: SavedLocationsViewModel, onSelect: @escaping (SavedLocation) -> Void,
+         @ViewBuilder addPlace: @escaping (_ done: @escaping () -> Void) -> AddPlace) {
         self.places = places
         self.onSelect = onSelect
+        self.addPlace = addPlace
     }
 
     var body: some View {
@@ -45,10 +50,21 @@ struct SavedLocationsView: View {
         .overlay {
             if places.locations.isEmpty {
                 ContentUnavailableView("No Places", systemImage: "mappin",
-                                       description: Text("Save a place with the bookmark button in search, or set Home or Work."))
+                                       description: Text("Add a place with the + button, or set Home or Work."))
             }
         }
         .navigationTitle("Places")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { isAddingPlace = true } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Add place")
+            }
+        }
+        .navigationDestination(isPresented: $isAddingPlace) {
+            addPlace { isAddingPlace = false }
+        }
         .onAppear { places.load() }
         .alert("Rename Place", isPresented: Binding(
             get: { renaming != nil },

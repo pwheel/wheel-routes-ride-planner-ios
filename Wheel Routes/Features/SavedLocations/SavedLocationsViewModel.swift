@@ -27,6 +27,20 @@ final class SavedLocationsViewModel {
         locations = (try? store.loadAll()) ?? []
     }
 
+    /// Adds a place from the Places screen's add button. A place already saved within
+    /// `matchRadiusMetres` of `coordinate` is kept as it is and returned, rather than saved twice.
+    @discardableResult
+    func add(name: String, coordinate: Coordinate) -> SavedLocation {
+        let target = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        if let existing = locations.first(where: {
+            CLLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
+                .distance(from: target) <= Self.matchRadiusMetres
+        }) {
+            return existing
+        }
+        return save(name: name, coordinate: coordinate)
+    }
+
     @discardableResult
     func save(name: String, coordinate: Coordinate) -> SavedLocation {
         let loc = SavedLocation(name: name, coordinate: coordinate)

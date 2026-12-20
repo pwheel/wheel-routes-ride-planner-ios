@@ -9,6 +9,43 @@ import SwiftUI
 enum PlaceSearchMode: Hashable {
     case destination, start
     case setLabel(SavedLocation.Label)
+    /// Adding a place from the Places screen: the pick is saved to Places.
+    case addPlace
+
+    /// What shows before you type.
+    enum BeforeTyping: Equatable {
+        /// Recent and Places tabs.
+        case recentAndPlaces
+        /// Saved places only: setting Home or Work.
+        case placesOnly
+        /// Recent destinations only: adding a place, where saved places would already be saved.
+        case recentOnly
+    }
+
+    var title: String {
+        switch self {
+        case .destination: "Where to?"
+        case .start: "Choose start"
+        case .setLabel(.home): "Set home"
+        case .setLabel(.work): "Set work"
+        case .addPlace: "Add place"
+        }
+    }
+
+    var beforeTyping: BeforeTyping {
+        switch self {
+        case .destination, .start: .recentAndPlaces
+        case .setLabel: .placesOnly
+        case .addPlace: .recentOnly
+        }
+    }
+
+    /// Whether "Current location" is offered as a pick.
+    var offersCurrentLocation: Bool { self == .start }
+
+    /// Whether search results carry a bookmark button to save them to Places. Not when adding a
+    /// place, where tapping a result saves it.
+    var offersSaveButton: Bool { self != .addPlace }
 }
 
 /// A `PlaceSearchView` pick. `.currentLocation` is only offered in `.start` mode.
@@ -17,9 +54,9 @@ enum PlaceChoice {
     case place(Place)
 }
 
-/// The choose-destination, choose-start and set-home/work screen. Before you type it shows the
-/// Recent and Places tabs (Places only, in `.setLabel` mode); once you type, Photon results
-/// replace them. Reports the pick through `onChoose` and leaves acting on it to the caller.
+/// The choose-destination, choose-start, set-home/work and add-place screen. Before you type it
+/// shows what `PlaceSearchMode.beforeTyping` says (the Recent and Places tabs, Places only, or
+/// Recent only); once you type, Photon results replace them. Reports the pick through `onChoose` and leaves acting on it to the caller.
 struct PlaceSearchView: View {
     let mode: PlaceSearchMode
     let vm: MapViewModel
@@ -43,32 +80,22 @@ struct PlaceSearchView: View {
         self.onChoose = onChoose
     }
 
-    private var showsRecentTab: Bool {
-        if case .setLabel = mode { return false }
-        return true
-    }
-
-    private var title: String {
-        switch mode {
-        case .destination: "Where to?"
-        case .start: "Choose start"
-        case .setLabel(.home): "Set home"
-        case .setLabel(.work): "Set work"
-        }
-    }
 
     var body: some View {
         List {
             if query.isEmpty {
-                if mode == .start {
+                if mode.offersCurrentLocation {
                     Button { onChoose(.currentLocation) } label: {
                         Label("Current location", systemImage: "location.fill")
                     }
                 }
-                if showsRecentTab && tab == .recent {
-                    recentRows
-                } else {
+                switch mode.beforeTyping {
+                case .recentAndPlaces:
+                    if tab == .recent { recentRows } else { placeRows }
+                case .placesOnly:
                     placeRows
+                case .recentOnly:
+                    recentRows
                 }
             } else {
                 resultRows
@@ -76,7 +103,7 @@ struct PlaceSearchView: View {
         }
         .listStyle(.plain)
         .safeAreaInset(edge: .top, spacing: 0) { header }
-        .navigationTitle(title)
+        .navigationTitle(mode.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             vm.searchResults = []
@@ -111,7 +138,7 @@ struct PlaceSearchView: View {
             .padding(10)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
 
-            if query.isEmpty && showsRecentTab {
+            if query.isEmpty && mode.beforeTyping == .recentAndPlaces {
                 Picker("Show", selection: $tab) {
                     Text("Recent").tag(Tab.recent)
                     Text("Places").tag(Tab.places)
@@ -177,14 +204,16 @@ struct PlaceSearchView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Button {
-                    places.save(name: place.name, coordinate: place.coordinate)
-                    isPresentingLocationSaved = true
-                } label: {
-                    Image(systemName: "bookmark")
+                if mode.offersSaveButton {
+                    Button {
+                        places.save(name: place.name, coordinate: place.coordinate)
+                        isPresentingLocationSaved = true
+                    } label: {
+                        Image(systemName: "bookmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Save \(place.name) to Places")
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Save \(place.name) to Places")
             }
         }
     }

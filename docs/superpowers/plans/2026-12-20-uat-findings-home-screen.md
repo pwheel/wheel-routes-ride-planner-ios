@@ -48,7 +48,7 @@
 
 ### 4. Add a new Place from the Places screen
 
-**Status:** ⬜ Open
+**Status:** ✅ Resolved, 2026-12-20. Places has a + button ("Add place") that pushes the search screen in a new `.addPlace` mode: recent destinations before you type, Photon results after, no bookmark buttons. Tapping a result or a recent destination saves it under the search result's name and returns to Places. It can be renamed with the existing Rename swipe action. Adding a place already saved within 1 m keeps the existing one instead of saving a duplicate (`SavedLocationsViewModel.add`, tested). Checked in the simulator: Places → + → "Kings College Cambridge" → King's College Chapel, which then appeared in Places.
 
 **Reported:** It doesn't seem possible to add a Place that isn't Home or Work. The Places screen should have a way to add one.
 

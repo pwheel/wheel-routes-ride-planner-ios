@@ -513,6 +513,13 @@ struct MapView: View {
             SavedLocationsView(places: places) { location in
                 self.destination = nil
                 startTrip(to: location.place)
+            } addPlace: { done in
+                PlaceSearchView(mode: .addPlace, vm: vm, places: places, recents: recents) { choice in
+                    if case .place(let place) = choice {
+                        places.add(name: place.name, coordinate: place.coordinate)
+                    }
+                    done()
+                }
             }
         case .recents:
             RecentTripsView(recents: recents) { trip in
@@ -571,6 +578,9 @@ struct MapView: View {
         case (.setLabel(let label), .place(let place)):
             places.setLabel(label, name: place.name, coordinate: place.coordinate)
         case (.destination, .currentLocation), (.setLabel, .currentLocation):
+            break
+        case (.addPlace, _):
+            // Pushed from the Places screen, which handles its own picks (`destinationView`).
             break
         }
     }

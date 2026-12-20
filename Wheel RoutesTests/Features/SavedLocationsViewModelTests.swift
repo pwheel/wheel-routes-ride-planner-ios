@@ -20,6 +20,28 @@ final class SavedLocationsViewModelTests {
         vm = SavedLocationsViewModel(store: store)
     }
 
+    @Test func addSavesANewPlace() {
+        let added = vm.add(name: "Café", coordinate: a)
+        #expect(vm.locations.map(\.id) == [added.id])
+        #expect(added.name == "Café")
+        #expect(added.label == nil)
+    }
+
+    @Test func addKeepsTheSavedPlaceAtTheSameSpot() {
+        let saved = vm.save(name: "Flat", coordinate: a)
+        let nearby = Coordinate(longitude: a.longitude, latitude: a.latitude + 0.000005) // about 0.5 m
+        let added = vm.add(name: "Other name", coordinate: nearby)
+        #expect(added.id == saved.id)
+        #expect(added.name == "Flat")
+        #expect(vm.locations.count == 1)
+    }
+
+    @Test func addSavesAPlaceFurtherAwayAsNew() {
+        vm.save(name: "Flat", coordinate: a)
+        vm.add(name: "Café", coordinate: b)
+        #expect(vm.locations.count == 2)
+    }
+
     @Test func setHomeCreatesLabelledPlace() {
         vm.setLabel(.home, name: "Flat", coordinate: a)
         #expect(vm.home?.name == "Flat")
