@@ -16,8 +16,9 @@ final class MockAPIClient: APIClientProtocol {
     /// Every `planJourney` request, in order, recorded before any configured error is thrown
     /// (the real client can also fail before sending, e.g. while building the URL).
     private(set) var planJourneyCalls: [(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, plan: RoutePlan)] = []
-    /// Runs inside each `planJourney` call, before it returns — lets a test act while a fetch is in flight.
-    var onPlanJourney: (@MainActor () -> Void)?
+    /// Runs inside each `planJourney` call, before it returns — lets a test act while a fetch is in
+    /// flight, including awaiting a whole newer plan.
+    var onPlanJourney: (@MainActor () async -> Void)?
     /// Runs inside each `reloadJourney` call, before it returns or throws — lets a test act while a reload is in flight.
     var onReloadJourney: (@MainActor () -> Void)?
 

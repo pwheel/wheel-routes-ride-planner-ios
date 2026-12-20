@@ -75,6 +75,38 @@ final class SavedLocationsViewModelTests {
         #expect(vm.locations.count == 1)
     }
 
+    @Test func deleteLocationPersists() {
+        let kept = vm.save(name: "A", coordinate: a)
+        let doomed = vm.save(name: "B", coordinate: b)
+        vm.delete(doomed)
+        let reloaded = SavedLocationsViewModel(store: store)
+        reloaded.load()
+        #expect(reloaded.locations.map(\.id) == [kept.id])
+    }
+
+    @Test func blankRenameIsIgnored() {
+        let saved = vm.save(name: "Flat", coordinate: a)
+        vm.rename(saved, to: "   ")
+        #expect(vm.locations.first?.name == "Flat")
+    }
+
+    /// About 0.6 m north of `a` (roughly 111 km per degree of latitude).
+    @Test func setLabelWithin1mLabelsTheExistingPlace() {
+        let saved = vm.save(name: "Flat", coordinate: a)
+        vm.setLabel(.home, name: "Flat", coordinate: Coordinate(longitude: a.longitude, latitude: a.latitude + 0.000005))
+        #expect(vm.locations.count == 1)
+        #expect(vm.home?.id == saved.id)
+    }
+
+    /// About 2.2 m north of `a`.
+    @Test func setLabelOver1mAwaySavesANewPlace() {
+        let saved = vm.save(name: "Flat", coordinate: a)
+        vm.setLabel(.home, name: "Next door", coordinate: Coordinate(longitude: a.longitude, latitude: a.latitude + 0.00002))
+        #expect(vm.locations.count == 2)
+        #expect(vm.home?.name == "Next door")
+        #expect(vm.locations.first { $0.id == saved.id }?.label == nil)
+    }
+
     @Test func labelSurvivesReload() {
         vm.setLabel(.work, name: "Office", coordinate: b)
         let reloaded = SavedLocationsViewModel(store: store)

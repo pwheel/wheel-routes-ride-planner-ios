@@ -20,9 +20,6 @@ struct Place: Codable, Identifiable, Equatable {
     var clCoordinate: CLLocationCoordinate2D { coordinate.clCoordinate }
 
     /// The literal display name `MapViewModel` gives the synthesized
-    /// "Current Location" place when a trip starts from the current location —
-    /// a single source of truth so code can detect it without duplicating the string.
+    /// "Current Location" place when a trip starts from the current location.
     static let currentLocationName = "Current Location"
-
-    var isCurrentLocation: Bool { name == Self.currentLocationName }
 }

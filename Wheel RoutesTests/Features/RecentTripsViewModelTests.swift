@@ -71,6 +71,13 @@ struct RecentTripsViewModelTests {
         #expect(vm.trips.count == 1)
     }
 
+    @Test func chosenStartsOver50mApartAreNotDuplicates() {
+        let vm = makeViewModel()
+        vm.record(start: place("S", latitude: 52.4), destination: place("X"))
+        vm.record(start: place("S", latitude: 52.4 + 0.00072), destination: place("X"))
+        #expect(vm.trips.count == 2)
+    }
+
     @Test func destinationOver50mAwayIsNotDuplicate() {
         let vm = makeViewModel()
         vm.record(start: nil, destination: place("X", latitude: 52.2))

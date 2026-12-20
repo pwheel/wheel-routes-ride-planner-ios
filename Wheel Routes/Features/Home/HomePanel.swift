@@ -73,7 +73,7 @@ struct HomePanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(spacing: 4) {
-                Image(systemName: systemImage)
+                Image(systemName: systemImage).accessibilityHidden(true)
                 Text(title).lineLimit(1)
             }
             .frame(maxWidth: .infinity)

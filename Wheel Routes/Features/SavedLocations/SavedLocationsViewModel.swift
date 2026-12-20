@@ -79,9 +79,4 @@ final class SavedLocationsViewModel {
         try? store.delete(id: location.id)
         load()
     }
-
-    func delete(at offsets: IndexSet) {
-        offsets.map { locations[$0].id }.forEach { try? store.delete(id: $0) }
-        load()
-    }
 }

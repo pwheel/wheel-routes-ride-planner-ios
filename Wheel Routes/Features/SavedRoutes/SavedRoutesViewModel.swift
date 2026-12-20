@@ -46,11 +46,6 @@ final class SavedRoutesViewModel {
         load()
     }
 
-    func delete(at offsets: IndexSet) {
-        offsets.map { routes[$0].id }.forEach { try? store.delete(id: $0) }
-        load()
-    }
-
     static func defaultName(startName: String?, endName: String) -> String {
         TripNaming.title(startName: startName, endName: endName)
     }

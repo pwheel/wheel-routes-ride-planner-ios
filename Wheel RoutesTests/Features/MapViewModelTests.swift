@@ -385,6 +385,22 @@ final class MapViewModelTests {
         #expect(vm.fromPlace == nil)
     }
 
+    @Test func newerPlanTripWinsOverAnOlderOneStillInFlight() async {
+        let newer = grantchester
+        let start = station
+        let hasStartedNewer = OneShot()
+        client.onPlanJourney = { [vm] in
+            guard !hasStartedNewer.fired else { return }
+            hasStartedNewer.fired = true
+            await vm.planTrip(to: newer, from: start)
+        }
+        await vm.planTrip(to: cafe, from: start)
+        #expect(vm.toPlace?.name == "Grantchester")
+        #expect(vm.fromPlace?.name == "Station")
+        #expect(!vm.isLoading)
+        #expect(recents.trips.map(\.destination.name) == ["Grantchester"])
+    }
+
     @Test func loadJourneyDuringPlanResetsLoadingAndWins() async {
         let loaded = client.makeJourney(id: 99, plan: .fastest)
         client.onPlanJourney = { [vm] in vm.loadJourney(loaded) }
@@ -803,4 +819,10 @@ final class MapViewModelTests {
         #expect(vm2.requestNavigationStart() == false)
         #expect(vm2.isPresentingSafetyNotice)
     }
+}
+
+/// A flag a mock hook can flip once, so the hook acts only on the first call.
+@MainActor
+final class OneShot {
+    var fired = false
 }
