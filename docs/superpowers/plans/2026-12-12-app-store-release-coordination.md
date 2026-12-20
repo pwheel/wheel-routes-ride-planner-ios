@@ -12,7 +12,7 @@ One coordinator session starts each work package in its own session, checks the 
 | 2 | Re-plan button | A4 | 1 is merged | Merged (#42) |
 | 3 | Privacy, credits and notices | A5 | 2 is merged | In review |
 | 4 | Stage B design: home screen, favourites, recents | B | Any time: design only, no app code | Not started |
-| 5 | Stage B build | B | 3 is merged, 4 is approved, friends have tried the TestFlight build | Not started |
+| 5 | Stage B build | B | 3 is merged, 4 is approved, friends have tried the TestFlight build (Paul started it early, on 3's branch) | In progress |
 | 6 | Launch readiness | C1–C3 | 5 is merged and tried by friends | Not started |
 
 **Paul's own steps:** A2 (membership) now; A7 (upload and ride) after package 3; A8 (friends) after A7; C4 and C5 at the end.
