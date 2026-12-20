@@ -10,6 +10,7 @@ private struct RouteFitLayout: Equatable {
     let mapFrame: CGRect
     let bottomOverlayFrame: CGRect
     let controlsFrame: CGRect
+    let contentTop: CGFloat?
 }
 
 /// A screen pushed from the home screen.
@@ -67,6 +68,9 @@ struct MapView: View {
     @State private var mapFrame = CGRect.zero
     @State private var bottomOverlayFrame = CGRect.zero
     @State private var controlsFrame = CGRect.zero
+    /// Where the status bar and navigation bar end (the top of the safe area), in global
+    /// coordinates. The map runs up under them, so they obstruct its top. `nil` until measured.
+    @State private var contentTop: CGFloat?
     /// The Apple path's last-seen camera, captured alongside `currentHeading` so `resetToNorth()`
     /// can rebuild it with `heading: 0` while preserving center/distance/pitch — MapKit's
     /// `MapCameraPosition` binding has no in-place "just zero the heading" API.
@@ -98,7 +102,10 @@ struct MapView: View {
     /// pending, there's no route yet, or the bottom card hasn't been measured.
     private var routeFitLayout: RouteFitLayout? {
         guard isRouteFitPending, vm.currentJourney != nil, !bottomOverlayFrame.isEmpty else { return nil }
-        return RouteFitLayout(mapFrame: mapFrame, bottomOverlayFrame: bottomOverlayFrame, controlsFrame: controlsFrame)
+        return RouteFitLayout(
+            mapFrame: mapFrame, bottomOverlayFrame: bottomOverlayFrame,
+            controlsFrame: controlsFrame, contentTop: contentTop
+        )
     }
 
     /// Fits the camera to `journey` clear of the card and the map control buttons.
@@ -110,7 +117,8 @@ struct MapView: View {
             obstructions: RouteFraming.obstructions(
                 mapFrame: layout.mapFrame,
                 cardFrame: layout.bottomOverlayFrame,
-                controlsFrame: layout.controlsFrame
+                controlsFrame: layout.controlsFrame,
+                contentTop: layout.contentTop
             )
         ) else { return }
         // Both engines come out north-up, and MapLibre's bounding-box state carries no heading for
@@ -121,7 +129,9 @@ struct MapView: View {
             position = .region(framing.region)
             mapLibreCamera = .boundingBox(
                 MLNCoordinateBounds(sw: framing.southWest, ne: framing.northEast),
-                edgePadding: framing.edgePadding(discounting: cardInset(in: layout.mapFrame, cardFrame: layout.bottomOverlayFrame))
+                edgePadding: framing.edgePadding(discounting: overlayInset(
+                    in: layout.mapFrame, cardFrame: layout.bottomOverlayFrame, contentTop: nil
+                ))
             )
         }
     }
@@ -159,24 +169,27 @@ struct MapView: View {
         )
     }
 
-    /// How far the card reaches into the map (bottom in portrait, left in landscape), once both
-    /// have been measured; otherwise zero.
-    private func cardInset(in mapFrame: CGRect, cardFrame: CGRect) -> UIEdgeInsets {
+    /// How far the card (bottom in portrait, left in landscape) and the top bars reach into the
+    /// map, once the card and map have been measured; otherwise zero.
+    private func overlayInset(in mapFrame: CGRect, cardFrame: CGRect, contentTop: CGFloat?) -> UIEdgeInsets {
         guard cardContentHeight > 0, !mapFrame.isEmpty else { return .zero }
-        return RouteFraming.obstructions(mapFrame: mapFrame, cardFrame: cardFrame)
+        return RouteFraming.obstructions(mapFrame: mapFrame, cardFrame: cardFrame, contentTop: contentTop)
     }
 
     /// MapLibre's content inset: the card, in both states, so follow-user tracking centres the
     /// puck in the map left visible above (or beside) it. `frameRoute(_:in:)` discounts it.
+    /// Not the top bars: a top content inset makes MapLibre leave a strip of the same height
+    /// undrawn (black) along the map's bottom edge, which shows in landscape. Route framing still
+    /// clears the bars through its edge padding.
     private var mapLibreContentInset: UIEdgeInsets {
-        cardInset(in: mapFrame, cardFrame: bottomOverlayFrame)
+        overlayInset(in: mapFrame, cardFrame: bottomOverlayFrame, contentTop: nil)
     }
 
-    /// The Apple map's extra safe-area padding: the card, on the home screen only. MapKit centres
+    /// The Apple map's extra safe-area padding: the card and top bars, on the home screen only. MapKit centres
     /// `.userLocation` within its safe area. Route screens get none, because `RouteFraming.region`
     /// already places the route clear of the card by itself.
     private var appleMapSafeAreaInset: UIEdgeInsets {
-        vm.hasTrip ? .zero : mapLibreContentInset
+        vm.hasTrip ? .zero : overlayInset(in: mapFrame, cardFrame: bottomOverlayFrame, contentTop: contentTop)
     }
 
     /// Resolves this style's MapLibre style URL once per style change (not on every `body`
@@ -249,6 +262,22 @@ struct MapView: View {
         vm.currentJourney.map { "\($0.id)-\($0.plan.rawValue)" }
     }
 
+    /// A soft fade behind the status bar and navigation bar, so the clock and battery stay
+    /// readable over the map, which runs up under them. A zero-height view at the top of the safe
+    /// area whose background extends up into the bars, so it covers exactly them.
+    private var statusBarFade: some View {
+        Color.clear
+            .frame(height: 0)
+            .background(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(.systemBackground).opacity(0.75), Color(.systemBackground).opacity(0)],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: [.top, .horizontal])
+            }
+            .allowsHitTesting(false)
+    }
+
     private var mapStyleBinding: Binding<MapStyleOption> {
         Binding(get: { selectedMapStyle }, set: { selectedMapStyle = $0 })
     }
@@ -282,7 +311,10 @@ struct MapView: View {
                 currentHeading = 0
                 updateOSMStyleCacheIfNeeded()
             }
+            .overlay(alignment: .top) { statusBarFade }
         }
+        // The map ignores the safe area, but this stack doesn't, so its top is where the bars end.
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { contentTop = $0 }
         .overlay(alignment: .bottom) { bottomOverlay }
         .navigationTitle("Wheel Routes")
         .navigationBarTitleDisplayMode(.inline)

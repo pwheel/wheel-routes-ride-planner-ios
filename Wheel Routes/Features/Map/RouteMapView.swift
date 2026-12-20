@@ -170,7 +170,9 @@ struct RouteMapView: View {
             bottom: appleSafeAreaInset.bottom, trailing: appleSafeAreaInset.right
         ))
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { onMapFrameChange($0) }
-        .ignoresSafeArea(edges: .bottom)
+        // Full screen, under the status bar and navigation bar too. The host insets the camera
+        // for the bars and the card (`mapContentInset`, `appleSafeAreaInset`).
+        .ignoresSafeArea()
         .onTapGesture { onTap() }
         // Keep the OSM-path camera in sync with user-driven Apple-map gestures (pan/zoom/rotate),
         // not just the 3 programmatic recenters the host's `updateCamera(to:)` already covers —
@@ -280,7 +282,9 @@ struct RouteMapView: View {
         }
         .mapContentInset(mapContentInset)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { onMapFrameChange($0) }
-        .ignoresSafeArea(edges: .bottom)
+        // Full screen, under the status bar and navigation bar too. The host insets the camera
+        // for the bars and the card (`mapContentInset`, `appleSafeAreaInset`).
+        .ignoresSafeArea()
         .onTapGesture { onTap() }
         // Propagate user-driven OSM-map gestures back to the Apple-path camera, mirroring
         // `appleMap`'s `.onMapCameraChange` above. Guarded to gesture-originated changes

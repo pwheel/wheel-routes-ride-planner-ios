@@ -89,8 +89,15 @@ struct RouteFraming {
     ///   it's narrower (landscape, docked on the left) it obstructs the left instead.
     /// - The map control buttons (compass, recenter, layers), on the right, obstruct the right, so
     ///   a route end isn't framed under them.
-    static func obstructions(mapFrame: CGRect, cardFrame: CGRect, controlsFrame: CGRect = .zero) -> UIEdgeInsets {
+    /// - The status bar and navigation bar obstruct the top when the map runs up under them:
+    ///   `contentTop` is where they end (the top of the safe area), in the same coordinate space.
+    static func obstructions(
+        mapFrame: CGRect, cardFrame: CGRect, controlsFrame: CGRect = .zero, contentTop: CGFloat? = nil
+    ) -> UIEdgeInsets {
         var insets = UIEdgeInsets.zero
+        if let contentTop {
+            insets.top = max(0, contentTop - mapFrame.minY)
+        }
         if !cardFrame.isEmpty {
             if cardFrame.width >= mapFrame.width - 1 {
                 insets.bottom = max(0, mapFrame.maxY - cardFrame.minY)

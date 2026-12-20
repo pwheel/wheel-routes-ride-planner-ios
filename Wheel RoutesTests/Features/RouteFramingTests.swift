@@ -219,4 +219,24 @@ struct RouteFramingTests {
         )
         #expect(insets == .zero)
     }
+
+    @Test func barsAboveAFullScreenMapObstructTheTop() {
+        // The map runs up under the status bar and navigation bar, which end at y = 116.
+        let insets = RouteFraming.obstructions(
+            mapFrame: CGRect(x: 0, y: 0, width: 402, height: 874),
+            cardFrame: CGRect(x: 0, y: 600, width: 402, height: 240),
+            contentTop: 116
+        )
+        #expect(insets.top == 116)
+        #expect(insets.bottom == 274)
+    }
+
+    @Test func barsAboveTheMapObstructNothing() {
+        let insets = RouteFraming.obstructions(
+            mapFrame: CGRect(x: 0, y: 116, width: 402, height: 758),
+            cardFrame: .zero,
+            contentTop: 116
+        )
+        #expect(insets == .zero)
+    }
 }

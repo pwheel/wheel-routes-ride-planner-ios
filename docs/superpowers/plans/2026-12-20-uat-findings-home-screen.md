@@ -81,8 +81,18 @@
 
 ### 7. The map doesn't reach the top corners of the screen
 
-**Status:** ⬜ Open
+**Status:** ✅ Resolved, 2026-12-20. The map now ignores every safe-area edge and runs under the status bar and navigation bar, in portrait and landscape, on both engines. A soft fade behind the bars keeps the clock readable. Route framing treats the bars as a top obstruction (`RouteFraming.obstructions(…contentTop:)`, tested). MapLibre's content inset leaves the bars out, because a top inset made MapLibre leave a black strip of the same height at the map's bottom edge. Checked in the simulator: home and route screens, portrait and landscape, CyclOSM and Apple Standard. Not checked: the turn-by-turn navigation screen (Ferrostar's own view), because the simulator had no location fix.
 
 **Reported:** On every screen, the map doesn't cover the top corners of the screen. Citymapper's map covers the whole top of the screen, so this should be possible.
 
-**Notes:** Not investigated yet. The likely cause is the map respecting the top safe area or the navigation bar's background. Check `MapView`/`RouteMapView` for the top `ignoresSafeArea` edge and the `NavigationStack` toolbar background, and keep the top controls (gear, back, map style buttons) inside the safe area. Check both map engines (MapLibre and Apple).
+**Cause:** the map only ignored the bottom safe area, so it stopped below the navigation bar, and the window showed black above it.
+
+## Found while checking
+
+### 8. A framed route's end can sit on the card's top edge
+
+**Status:** ⬜ Open
+
+**Seen:** in the simulator, 2026-12-20, framing the Harringay Green Lanes → Angel Building trip in portrait. The end marker sat on the route card's top edge, half covered, and the start sat a little higher than the 32 pt margin below the bars allows. The same happened before item 7's change (the screenshot taken before it shows the end marker on the card edge), so it isn't caused by item 7.
+
+**Notes:** Not investigated. `RouteFraming`'s tests show the computed padding is right, so look at how MapLibre applies `boundingBox` with `edgePadding` plus its content inset, and whether the card's height changes after the fit runs (for example while the chart loads). Rotating doesn't refit the route either, which is long-standing.
