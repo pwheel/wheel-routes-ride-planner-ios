@@ -72,8 +72,8 @@ enum MapCameraConversion {
 
 /// Draws the map — Apple's `Map` for Apple styles, MapLibre for OSM styles — with the route
 /// options, waypoint pins, scrub marker and user location. Holds no state of its own: the
-/// hosting screen owns the cameras, the style-URL cache, route framing and every control drawn
-/// over the map, and learns the map's frame, MapLibre's content inset and taps via the callbacks.
+/// hosting screen owns the cameras, the style-URL cache, route framing, the content insets and
+/// every control drawn over the map, and learns the map's frame and taps via the callbacks.
 struct RouteMapView: View {
     let style: MapStyleOption
     /// The resolved MapLibre style URL for `style`. `nil` → falls back to Apple `.standard`.
@@ -88,6 +88,12 @@ struct RouteMapView: View {
     let showsHeadingIndicator: Bool
     /// Margins for MapLibre's logo and attribution controls.
     let controlMargins: CGPoint
+    /// MapLibre's content inset: the part of the map the host's overlays cover. Follow-user tracking
+    /// centres in the rest, and MapLibre adds it to any camera edge padding (see
+    /// `RouteFraming.edgePadding(discounting:)`). Replaces MapLibre's automatic safe-area inset.
+    let mapContentInset: UIEdgeInsets
+    /// Extra safe-area padding for the Apple map, which centres `.userLocation` within its safe area.
+    let appleSafeAreaInset: UIEdgeInsets
     @Binding var position: MapCameraPosition
     @Binding var mapLibreCamera: MapViewCamera
     /// Current map bearing in degrees (0 = north), captured from whichever engine is mounted.
@@ -95,7 +101,6 @@ struct RouteMapView: View {
     /// The Apple path's last-seen camera, captured alongside `currentHeading`.
     @Binding var lastAppleCamera: MapCamera?
     var onMapFrameChange: (CGRect) -> Void
-    var onContentInsetChange: (UIEdgeInsets) -> Void
     var onTap: () -> Void
 
     /// Shared base image for the OSM path's start/end waypoint symbols — hoisted to a static
@@ -160,6 +165,10 @@ struct RouteMapView: View {
             }
         }
         .mapStyle(style)
+        .safeAreaPadding(EdgeInsets(
+            top: appleSafeAreaInset.top, leading: appleSafeAreaInset.left,
+            bottom: appleSafeAreaInset.bottom, trailing: appleSafeAreaInset.right
+        ))
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { onMapFrameChange($0) }
         .ignoresSafeArea(edges: .bottom)
         .onTapGesture { onTap() }
@@ -170,9 +179,8 @@ struct RouteMapView: View {
         // camera sync below.
         // Also captures the live camera/heading for the host's `compassButton` — MapKit's own
         // `MapCompass` control isn't used here because it's pinned to the map's top-trailing
-        // corner, which sits directly under `searchBar`'s opaque background in the planning
-        // screen's layout (GitHub #3 follow-up); a custom button stacked above `recenterButton`
-        // replaces it for both engines.
+        // corner, which sat under the old search bar (GitHub #3 follow-up); a custom button stacked
+        // above `recenterButton` replaces it for both engines.
         .onMapCameraChange(frequency: .onEnd) { context in
             mapLibreCamera = MapCameraConversion.mapViewCamera(for: context.region)
             lastAppleCamera = context.camera
@@ -243,10 +251,9 @@ struct RouteMapView: View {
         // (which the ODbL/OpenFreeMap-required attribution must stay visible/tappable
         // under). Only needed here — Apple's own `Map` has no competing attribution control.
         // No `CompassView()` here (unlike this file's history) — it's pinned to the map's
-        // top-trailing corner, which sits directly under `searchBar`'s opaque background in the
-        // planning screen's layout (GitHub #3 follow-up); the host's `compassButton`, stacked
-        // above `recenterButton`, replaces it for both engines instead. Both controls lift above
-        // the route summary card while it's showing (via `controlMargins`), since the card would
+        // top-trailing corner, which sat under the old search bar (GitHub #3 follow-up); the
+        // host's `compassButton`, stacked above `recenterButton`, replaces it for both engines
+        // instead. Both controls lift above the card (via `controlMargins`), since it would
         // otherwise cover them at the bottom-left.
         .mapControls {
             LogoView().margins(controlMargins)
@@ -271,7 +278,7 @@ struct RouteMapView: View {
                 controller.mapView.showsUserHeadingIndicator = showsHeading
             }
         }
-        .onMapViewProxyUpdate { onContentInsetChange($0.contentInset) }
+        .mapContentInset(mapContentInset)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { onMapFrameChange($0) }
         .ignoresSafeArea(edges: .bottom)
         .onTapGesture { onTap() }

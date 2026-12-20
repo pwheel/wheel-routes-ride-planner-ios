@@ -8,8 +8,8 @@ import FerrostarCore
 /// The screen measurements a route fit depends on. See `MapView.routeFitLayout`.
 private struct RouteFitLayout: Equatable {
     let mapFrame: CGRect
-    let topOverlayFrame: CGRect
     let bottomOverlayFrame: CGRect
+    let controlsFrame: CGRect
 }
 
 /// A screen pushed from the home screen.
@@ -63,12 +63,10 @@ struct MapView: View {
     @State private var cardContentHeight: CGFloat = 0
     /// True from when the selected route changes until `frameRoute(_:in:)` has fit the camera to it.
     @State private var isRouteFitPending = false
-    /// Global frames of the map and the bottom card it must clear, feeding `routeFitLayout`.
-    /// Nothing obstructs the top any more, so `RouteFitLayout.topOverlayFrame` is always `.zero`.
+    /// Global frames of the map, the card and the map control buttons, feeding `routeFitLayout`.
     @State private var mapFrame = CGRect.zero
     @State private var bottomOverlayFrame = CGRect.zero
-    /// MapLibre's automatic content inset, last reported by `RouteMapView.osmMap`. See `frameRoute(_:in:)`.
-    @State private var mapLibreContentInset = UIEdgeInsets.zero
+    @State private var controlsFrame = CGRect.zero
     /// The Apple path's last-seen camera, captured alongside `currentHeading` so `resetToNorth()`
     /// can rebuild it with `heading: 0` while preserving center/distance/pitch — MapKit's
     /// `MapCameraPosition` binding has no in-place "just zero the heading" API.
@@ -100,10 +98,10 @@ struct MapView: View {
     /// pending, there's no route yet, or the bottom card hasn't been measured.
     private var routeFitLayout: RouteFitLayout? {
         guard isRouteFitPending, vm.currentJourney != nil, !bottomOverlayFrame.isEmpty else { return nil }
-        return RouteFitLayout(mapFrame: mapFrame, topOverlayFrame: .zero, bottomOverlayFrame: bottomOverlayFrame)
+        return RouteFitLayout(mapFrame: mapFrame, bottomOverlayFrame: bottomOverlayFrame, controlsFrame: controlsFrame)
     }
 
-    /// Fits the camera to `journey` above the bottom card.
+    /// Fits the camera to `journey` clear of the card and the map control buttons.
     /// Writes both engines' cameras, like `updateCamera(to:)`, so a later style switch keeps the fit.
     private func frameRoute(_ journey: Journey, in layout: RouteFitLayout) {
         guard let framing = RouteFraming(
@@ -111,8 +109,8 @@ struct MapView: View {
             mapSize: layout.mapFrame.size,
             obstructions: RouteFraming.obstructions(
                 mapFrame: layout.mapFrame,
-                topOverlayFrame: layout.topOverlayFrame,
-                bottomOverlayFrame: layout.bottomOverlayFrame
+                cardFrame: layout.bottomOverlayFrame,
+                controlsFrame: layout.controlsFrame
             )
         ) else { return }
         // Both engines come out north-up, and MapLibre's bounding-box state carries no heading for
@@ -123,7 +121,7 @@ struct MapView: View {
             position = .region(framing.region)
             mapLibreCamera = .boundingBox(
                 MLNCoordinateBounds(sw: framing.southWest, ne: framing.northEast),
-                edgePadding: framing.edgePadding(discounting: mapLibreContentInset)
+                edgePadding: framing.edgePadding(discounting: cardInset(in: layout.mapFrame, cardFrame: layout.bottomOverlayFrame))
             )
         }
     }
@@ -157,8 +155,28 @@ struct MapView: View {
     private var launchCenterFix: CLLocationCoordinate2D? {
         UserTrackingCamera.launchFix(
             pending: isLaunchCenterPending, fix: vm.biasCoordinate,
-            mapFrame: mapFrame, hasTrip: vm.hasTrip
+            mapFrame: cardContentHeight > 0 ? mapFrame : .zero, hasTrip: vm.hasTrip
         )
+    }
+
+    /// How far the card reaches into the map (bottom in portrait, left in landscape), once both
+    /// have been measured; otherwise zero.
+    private func cardInset(in mapFrame: CGRect, cardFrame: CGRect) -> UIEdgeInsets {
+        guard cardContentHeight > 0, !mapFrame.isEmpty else { return .zero }
+        return RouteFraming.obstructions(mapFrame: mapFrame, cardFrame: cardFrame)
+    }
+
+    /// MapLibre's content inset: the card, in both states, so follow-user tracking centres the
+    /// puck in the map left visible above (or beside) it. `frameRoute(_:in:)` discounts it.
+    private var mapLibreContentInset: UIEdgeInsets {
+        cardInset(in: mapFrame, cardFrame: bottomOverlayFrame)
+    }
+
+    /// The Apple map's extra safe-area padding: the card, on the home screen only. MapKit centres
+    /// `.userLocation` within its safe area. Route screens get none, because `RouteFraming.region`
+    /// already places the route clear of the card by itself.
+    private var appleMapSafeAreaInset: UIEdgeInsets {
+        vm.hasTrip ? .zero : mapLibreContentInset
     }
 
     /// Resolves this style's MapLibre style URL once per style change (not on every `body`
@@ -198,10 +216,12 @@ struct MapView: View {
         nonmutating set { mapStyleRawValue = newValue.rawValue }
     }
 
-    /// Margins for MapLibre's logo and attribution controls: their default 8 pt inset above the
-    /// bottom card, which sits on the bottom safe-area edge in both states.
+    /// Margins for MapLibre's logo and attribution controls: their default 8 pt from the card.
+    /// MapLibre places them inside its content inset, which already clears the card once measured
+    /// (`mapLibreContentInset`); until then, lift them by the card's height.
     private var mapControlMargins: CGPoint {
-        CGPoint(x: 8, y: summaryCardHeight > 0 ? summaryCardHeight + 8 : 8)
+        guard mapLibreContentInset == .zero, summaryCardHeight > 0 else { return CGPoint(x: 8, y: 8) }
+        return CGPoint(x: 8, y: summaryCardHeight + 8)
     }
 
     /// True while the route card shows a route summary (and so its elevation chart, in regular height).
@@ -245,12 +265,13 @@ struct MapView: View {
                 scrubMarker: scrubMarker,
                 showsHeadingIndicator: vm.isLocationAuthorized,
                 controlMargins: mapControlMargins,
+                mapContentInset: mapLibreContentInset,
+                appleSafeAreaInset: appleMapSafeAreaInset,
                 position: $position,
                 mapLibreCamera: $mapLibreCamera,
                 currentHeading: $currentHeading,
                 lastAppleCamera: $lastAppleCamera,
                 onMapFrameChange: { mapFrame = $0 },
-                onContentInsetChange: { mapLibreContentInset = $0 },
                 onTap: { vm.dismissScrubber() }
             )
             .task(id: selectedMapStyle) {
@@ -413,6 +434,8 @@ struct MapView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: cardContentHeight > 0 ? min(cardContentHeight, cardMaxHeight) : nil)
+        // Before the background, so scrolled content stays inside the card while its shadow doesn't.
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
                 .fill(Color(.systemBackground))
@@ -550,6 +573,8 @@ struct MapView: View {
             recenterButton
             layersButton
         }
+        // Measured inside the padding: the buttons themselves, for route framing.
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { controlsFrame = $0 }
         .padding()
     }
 

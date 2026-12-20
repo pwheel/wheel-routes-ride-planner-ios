@@ -70,9 +70,9 @@ struct RouteFraming {
         )
     }
 
-    /// `edgePadding` less an inset the map already applies itself. MapLibre adds its automatic
-    /// content inset (the tab bar, in portrait) to any padding it's given, which would otherwise
-    /// count that space twice.
+    /// `edgePadding` less an inset the map already applies itself. MapLibre adds its content inset
+    /// (`MapView` sets it to the card's obstruction) to any padding it's given, which would
+    /// otherwise count that space twice.
     func edgePadding(discounting contentInset: UIEdgeInsets) -> UIEdgeInsets {
         UIEdgeInsets(
             top: max(0, edgePadding.top - contentInset.top),
@@ -82,16 +82,26 @@ struct RouteFraming {
         )
     }
 
-    /// How far the Map screen's overlays reach into the map from its top and bottom edges. Frames
-    /// must share a coordinate space. The map runs under the tab bar, so the bottom figure includes
-    /// the tab bar as well as the overlay itself.
-    static func obstructions(mapFrame: CGRect, topOverlayFrame: CGRect, bottomOverlayFrame: CGRect) -> UIEdgeInsets {
-        UIEdgeInsets(
-            top: max(0, topOverlayFrame.maxY - mapFrame.minY),
-            left: 0,
-            bottom: max(0, mapFrame.maxY - bottomOverlayFrame.minY),
-            right: 0
-        )
+    /// How far the screen's overlays reach into the map from its edges. Frames must share a
+    /// coordinate space; an empty frame (not yet measured) obstructs nothing.
+    /// - The card (home panel or route card) obstructs the bottom when it spans the map's width
+    ///   (portrait), measured from the map's bottom edge, which runs under the home indicator. When
+    ///   it's narrower (landscape, docked on the left) it obstructs the left instead.
+    /// - The map control buttons (compass, recenter, layers), on the right, obstruct the right, so
+    ///   a route end isn't framed under them.
+    static func obstructions(mapFrame: CGRect, cardFrame: CGRect, controlsFrame: CGRect = .zero) -> UIEdgeInsets {
+        var insets = UIEdgeInsets.zero
+        if !cardFrame.isEmpty {
+            if cardFrame.width >= mapFrame.width - 1 {
+                insets.bottom = max(0, mapFrame.maxY - cardFrame.minY)
+            } else {
+                insets.left = max(0, cardFrame.maxX - mapFrame.minX)
+            }
+        }
+        if !controlsFrame.isEmpty, controlsFrame.minX < mapFrame.maxX {
+            insets.right = max(0, mapFrame.maxX - controlsFrame.minX)
+        }
+        return insets
     }
 
     private static func widened(_ range: ClosedRange<Double>) -> ClosedRange<Double> {
