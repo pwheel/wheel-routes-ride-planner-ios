@@ -20,7 +20,8 @@ struct TripEndpoint: Codable, Equatable {
         CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
 
-    fileprivate func isNear(_ other: TripEndpoint) -> Bool {
+    /// Within `RecentTrip.matchRadiusMetres` of `other`.
+    func isNear(_ other: TripEndpoint) -> Bool {
         location.distance(from: other.location) <= RecentTrip.matchRadiusMetres
     }
 }

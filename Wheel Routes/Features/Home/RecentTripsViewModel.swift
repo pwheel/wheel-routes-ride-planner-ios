@@ -14,6 +14,14 @@ final class RecentTripsViewModel {
 
     var homeTrips: [RecentTrip] { Array(trips.prefix(RecentTrip.homeCount)) }
 
+    /// The trips' destinations, newest first, dropping any within 50 m of a newer one. Feeds the
+    /// search screen's Recent tab.
+    var recentDestinations: [TripEndpoint] {
+        trips.map(\.destination).reduce(into: []) { kept, destination in
+            if !kept.contains(where: { $0.isNear(destination) }) { kept.append(destination) }
+        }
+    }
+
     private let store: RecentTripStore
     private let now: () -> Date
 

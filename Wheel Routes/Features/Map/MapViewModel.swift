@@ -7,18 +7,6 @@ import Foundation
 import CoreLocation
 import Observation
 
-/// Which search pick the interim `MapView` From/To picker is filling. `MapViewModel` no longer
-/// uses it; it's kept only so `RootView`, `SavedLocationsView` and `MapView` compile until the
-/// home screen replaces them (Stage B Task 7).
-enum WaypointRole: Equatable { case from, to }
-
-/// A place selected outside `MapView`'s own search flow (e.g. from
-/// Saved Locations), paired with which waypoint it should fill. Interim, like `WaypointRole`.
-struct PendingPlaceSelection: Equatable {
-    let place: Place
-    let role: WaypointRole
-}
-
 /// One of the three concurrently-fetched route plans shown on the map at
 /// once. `journey` is nil and `errorMessage` is set when that plan's
 /// request failed.
@@ -71,7 +59,7 @@ final class MapViewModel {
     /// route the rider went back from.
     private var planGeneration = 0
 
-    /// The active route among `routeOptions` — feeds `ItineraryView`, Save, and GPX export.
+    /// The active route among `routeOptions` — feeds the route card's heart, `ItineraryView` and GPX export.
     var currentJourney: Journey? { routeOptions.first { $0.plan == selectedPlan }?.journey }
 
     /// Where the elevation scrubber sits on the map — read by both map engines and the card readout.

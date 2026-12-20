@@ -49,6 +49,14 @@ struct RecentTripsViewModelTests {
         #expect(vm.trips[0].plannedAt == clock.current)
     }
 
+    @Test func recentDestinationsAreNewestFirstWithoutRepeats() {
+        let vm = makeViewModel()
+        vm.record(start: nil, destination: place("X", latitude: 52.2))
+        vm.record(start: nil, destination: place("Y", latitude: 52.5))
+        vm.record(start: place("S", latitude: 52.4), destination: place("X again", latitude: 52.2 + 0.0002703))
+        #expect(vm.recentDestinations.map(\.name) == ["X again", "Y"])
+    }
+
     @Test func sameDestinationDifferentStartKeepsBoth() {
         let vm = makeViewModel()
         vm.record(start: nil, destination: place("X"))

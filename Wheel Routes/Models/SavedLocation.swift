@@ -22,3 +22,10 @@ struct SavedLocation: Codable, Identifiable, Equatable {
         self.label = label
     }
 }
+
+extension SavedLocation {
+    /// A `Place` for planning a trip to or from this saved place.
+    var place: Place {
+        Place(id: id.uuidString, name: name, near: nil, coordinate: coordinate)
+    }
+}
