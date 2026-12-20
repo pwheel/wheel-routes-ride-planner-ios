@@ -8,7 +8,7 @@
 
 **Most of these change the approved design rather than fix a bug.** Items 1, 2, 5 and 6 replace the fixed home panel and fixed route card with collapsible, draggable cards. The design says the panel is "fixed (not a draggable sheet)". Item 3 reverses the elevation scrubber design's "the map doesn't move" decision. Item 4 adds a second way to add a place, beside the design's search-result bookmark. Update the design and `docs/SPEC.md` in the same commits as each change.
 
-**Status key:** ⬜ Open · 🔶 In progress · ✅ Resolved
+**Status key:** ⬜ Open · 🔶 In progress · ✅ Resolved · ➡️ Follow-up (its own PR)
 
 ---
 
@@ -16,7 +16,7 @@
 
 ### 1. Tapping the map collapses the route card
 
-**Status:** ⬜ Open
+**Status:** ➡️ Follow-up, GitHub #47. Moved out of PR #46 on 2026-12-20 to keep it reviewable.
 
 **Reported:** Tapping the map on the Route screen should collapse the route card, so most of the screen is map. The collapsed card shows only the route type picker (Quietest, Balanced, Fastest), the heart and the Start button. Dragging the card up shows all of it again.
 
@@ -27,7 +27,7 @@
 
 ### 2. Pulling down on the route card collapses it
 
-**Status:** ⬜ Open
+**Status:** ➡️ Follow-up, GitHub #47. Moved out of PR #46 on 2026-12-20 to keep it reviewable.
 
 **Reported:** Pulling down on the route card should also collapse it, to the same collapsed state as item 1.
 
@@ -35,7 +35,7 @@
 
 ### 3. The map doesn't follow the elevation scrubber off-screen
 
-**Status:** ⬜ Open
+**Status:** ➡️ Follow-up, GitHub #48. Moved out of PR #46 on 2026-12-20 to keep it reviewable.
 
 **Reported:** When the scrubbed point on the route is outside the visible map, the map doesn't pan to follow the distance/elevation scrubber.
 
@@ -60,13 +60,15 @@
 
 ### 5. Flick up to expand the home panel to two-thirds of the screen
 
-**Status:** ⬜ Open
+**Status:** ➡️ Follow-up, GitHub #47. Moved out of PR #46 on 2026-12-20 to keep it reviewable.
 
 **Reported:** Flicking up on the home card should expand it to fill up to two-thirds of the screen. Pulling down returns it to its original size.
 
 ### 6. Pull down to minimise the home panel
 
-**Status:** ⬜ Open
+**Status:** ➡️ Follow-up, GitHub #47. Moved out of PR #46 on 2026-12-20 to keep it reviewable.
+
+**Decided (Paul, 2026-12-20):** the minimised panel keeps "Where to?", so a trip can still start without dragging the panel up.
 
 **Reported:** Pulling down on the home card should minimise it, so more of the map is visible.
 
@@ -91,7 +93,7 @@
 
 ### 8. A framed route's end can sit on the card's top edge
 
-**Status:** ⬜ Open
+**Status:** ➡️ Follow-up, GitHub #49.
 
 **Seen:** in the simulator, 2026-12-20, framing the Harringay Green Lanes → Angel Building trip in portrait. The end marker sat on the route card's top edge, half covered, and the start sat a little higher than the 32 pt margin below the bars allows. The same happened before item 7's change (the screenshot taken before it shows the end marker on the card edge), so it isn't caused by item 7.
 
