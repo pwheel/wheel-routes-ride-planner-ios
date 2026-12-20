@@ -433,8 +433,9 @@ final class MapViewModelTests {
 
     @Test func testCenterOnCurrentLocationSucceedsWithoutTouchingWaypointsOrRoute() async {
         locationService.coordinateToReturn = CLLocationCoordinate2D(latitude: 51.5, longitude: -0.1)
-        let succeeded = await vm.centerOnCurrentLocation()
-        #expect(succeeded)
+        let fix = await vm.centerOnCurrentLocation()
+        #expect(fix?.latitude == 51.5)
+        #expect(fix?.longitude == -0.1)
         #expect(vm.fromPlace == nil)
         #expect(vm.toPlace == nil)
         #expect(vm.routeOptions.isEmpty)
@@ -443,8 +444,8 @@ final class MapViewModelTests {
 
     @Test func testCenterOnCurrentLocationPermissionDeniedPresentsAlert() async {
         locationService.errorToThrow = LocationServiceError.permissionDenied
-        let succeeded = await vm.centerOnCurrentLocation()
-        #expect(!succeeded)
+        let fix = await vm.centerOnCurrentLocation()
+        #expect(fix == nil)
         #expect(vm.isPresentingLocationPermissionAlert)
         #expect(vm.errorMessage == nil)
         #expect(!vm.isLoading)
@@ -452,16 +453,16 @@ final class MapViewModelTests {
 
     @Test func testCenterOnCurrentLocationRestrictedPresentsAlert() async {
         locationService.errorToThrow = LocationServiceError.restricted
-        let succeeded = await vm.centerOnCurrentLocation()
-        #expect(!succeeded)
+        let fix = await vm.centerOnCurrentLocation()
+        #expect(fix == nil)
         #expect(vm.isPresentingLocationPermissionAlert)
         #expect(!vm.isLoading)
     }
 
     @Test func testCenterOnCurrentLocationUnavailableSetsErrorMessage() async {
         locationService.errorToThrow = LocationServiceError.unavailable
-        let succeeded = await vm.centerOnCurrentLocation()
-        #expect(!succeeded)
+        let fix = await vm.centerOnCurrentLocation()
+        #expect(fix == nil)
         #expect(vm.errorMessage != nil)
         #expect(!vm.isPresentingLocationPermissionAlert)
         #expect(!vm.isLoading)

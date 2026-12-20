@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import CoreLocation
 import MapLibre
 import MapLibreSwiftUI
 import FerrostarCore
@@ -44,6 +45,11 @@ struct MapView: View {
     @State private var mapLibreCamera = MapCameraConversion.mapViewCamera(for: MapView.initialRegion)
     @State private var isPresentingMapStyleSheet = false
     @State private var hasAutoCenteredOnLaunch = false
+    /// True from the home screen's first appearance (with location access already granted) until
+    /// the launch auto-centre has run. See `launchCenterFix`.
+    @State private var isLaunchCenterPending = false
+    /// The wait between `UserTrackingCamera.approach(to:)` and `.tracking`. See `startTrackingCurrentLocation(from:)`.
+    @State private var trackingStartTask: Task<Void, Never>?
 
     /// Current map bearing in degrees (0 = north), captured from whichever engine is mounted —
     /// `RouteMapView.appleMap`'s `.onMapCameraChange` or `RouteMapView.osmMap`'s
@@ -85,6 +91,7 @@ struct MapView: View {
     }
 
     private func updateCamera(to region: MKCoordinateRegion) {
+        trackingStartTask?.cancel()
         position = .region(region)
         mapLibreCamera = MapCameraConversion.mapViewCamera(for: region)
     }
@@ -111,6 +118,7 @@ struct MapView: View {
         // Both engines come out north-up, and MapLibre's bounding-box state carries no heading for
         // `RouteMapView.osmMap`'s `.onChange(of: mapLibreCamera)` to pick up.
         currentHeading = 0
+        trackingStartTask?.cancel()
         withAnimation {
             position = .region(framing.region)
             mapLibreCamera = .boundingBox(
@@ -124,12 +132,33 @@ struct MapView: View {
     /// tracking mode — draws the live "blue dot" and pans the camera to it,
     /// entirely internally (see the design doc for why this app doesn't
     /// roll its own continuous location tracking). Both triggers (passive
-    /// auto-center and the recenter button) call this only once permission
-    /// is already known to be granted, so it never itself provokes the
-    /// system permission prompt.
-    private func startTrackingCurrentLocation() {
+    /// auto-center and the recenter button) call this only with a fix
+    /// already fetched, so permission is known to be granted and it never
+    /// itself provokes the system permission prompt.
+    ///
+    /// MapLibre first centres on `fix`, then starts tracking once that has settled: see
+    /// `UserTrackingCamera` for why tracking straight away can strand the camera on the equator,
+    /// and why Recenter couldn't then recover. The second step is skipped if anything else moved
+    /// the camera meanwhile (a gesture, a trip, route framing).
+    private func startTrackingCurrentLocation(from fix: CLLocationCoordinate2D) {
         position = .userLocation(fallback: .region(MapView.initialRegion))
-        mapLibreCamera = .trackUserLocation(zoom: 15)
+        trackingStartTask?.cancel()
+        let approach = UserTrackingCamera.approach(to: fix)
+        mapLibreCamera = approach
+        trackingStartTask = Task {
+            try? await Task.sleep(for: UserTrackingCamera.settleDelay)
+            guard !Task.isCancelled, mapLibreCamera == approach else { return }
+            mapLibreCamera = UserTrackingCamera.tracking
+        }
+    }
+
+    /// The fix the launch auto-centre should move to, once it and the map are ready. It reuses the
+    /// search-bias fix (`loadBiasCoordinateIfAuthorized()`), which is fetched silently at launch.
+    private var launchCenterFix: CLLocationCoordinate2D? {
+        UserTrackingCamera.launchFix(
+            pending: isLaunchCenterPending, fix: vm.biasCoordinate,
+            mapFrame: mapFrame, hasTrip: vm.hasTrip
+        )
     }
 
     /// Resolves this style's MapLibre style URL once per style change (not on every `body`
@@ -291,6 +320,16 @@ struct MapView: View {
             frameRoute(journey, in: layout)
             isRouteFitPending = false
         }
+        // Launch auto-centre, deferred until there's a fix and the map has been measured (see
+        // `startTrackingCurrentLocation(from:)`). The short wait lets the first layout passes settle.
+        .task(id: launchCenterFix.map { [$0.latitude, $0.longitude] }) {
+            guard let fix = launchCenterFix else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            // Clearing the flag changes this task's id and cancels it, so start tracking first.
+            startTrackingCurrentLocation(from: fix)
+            isLaunchCenterPending = false
+        }
         .onAppear {
             favourites.load()
             places.load()
@@ -308,7 +347,7 @@ struct MapView: View {
             guard !hasAutoCenteredOnLaunch else { return }
             hasAutoCenteredOnLaunch = true
             guard vm.isLocationAuthorized else { return }
-            startTrackingCurrentLocation()
+            isLaunchCenterPending = true
         }
         // Bias-coordinate fetch, tied to the view's appearance rather than
         // `MapViewModel.init`, which runs on every discarded reconstruction of
@@ -599,8 +638,8 @@ struct MapView: View {
     private func recenterOnCurrentLocation() {
         guard !vm.isLoading else { return }
         Task {
-            guard await vm.centerOnCurrentLocation() else { return }
-            startTrackingCurrentLocation()
+            guard let fix = await vm.centerOnCurrentLocation() else { return }
+            startTrackingCurrentLocation(from: fix)
         }
     }
 }

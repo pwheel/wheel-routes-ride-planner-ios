@@ -356,15 +356,15 @@ final class MapViewModel {
     }
 
     /// Fetches the device's current location purely to recenter the map
-    /// camera. Unlike `planTrip(to:from:)`, this never touches
-    /// `fromPlace`/`toPlace` or triggers route planning. The caller doesn't
-    /// need the coordinate itself: on success it switches the map camera
-    /// into the frameworks' own follow-user-location tracking mode rather
-    /// than centering on a point held here. Error handling is
+    /// camera, returning the fix, or `nil` on failure. Unlike
+    /// `planTrip(to:from:)`, this never touches `fromPlace`/`toPlace` or
+    /// triggers route planning. The caller centres on the fix and then
+    /// switches the map camera into the frameworks' own follow-user-location
+    /// tracking mode (see `UserTrackingCamera`). Error handling is
     /// `confirmCurrentLocationAvailable()`'s.
     @discardableResult
-    func centerOnCurrentLocation() async -> Bool {
-        await confirmCurrentLocationAvailable()
+    func centerOnCurrentLocation() async -> CLLocationCoordinate2D? {
+        await currentLocationFix()
     }
 
     /// Gate before presenting turn-by-turn navigation. Ferrostar's own location
@@ -381,19 +381,24 @@ final class MapViewModel {
     /// shared error handling: `.permissionDenied`/`.restricted` set
     /// `isPresentingLocationPermissionAlert`, and other failures set `errorMessage`.
     private func confirmCurrentLocationAvailable() async -> Bool {
+        await currentLocationFix() != nil
+    }
+
+    /// `confirmCurrentLocationAvailable()`'s fetch, returning the fix.
+    private func currentLocationFix() async -> CLLocationCoordinate2D? {
         isLoading = true
         do {
-            _ = try await locationService.currentLocation()
+            let coordinate = try await locationService.currentLocation()
             isLoading = false
-            return true
+            return coordinate
         } catch LocationServiceError.permissionDenied, LocationServiceError.restricted {
             isLoading = false
             isPresentingLocationPermissionAlert = true
-            return false
+            return nil
         } catch {
             isLoading = false
             errorMessage = "Couldn't get your current location. Please try again."
-            return false
+            return nil
         }
     }
 }
